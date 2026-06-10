@@ -30,7 +30,7 @@ function closeDrawer() {
 
 onMounted(() => {
   if (!prefs.loaded) prefs.load();
-  if (auth.status === 'idle') auth.fetchMe();
+  auth.ensureLoaded();
   initAutoDownloadOnInstall();
 });
 </script>

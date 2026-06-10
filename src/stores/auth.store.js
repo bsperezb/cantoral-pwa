@@ -26,6 +26,15 @@ export const useAuthStore = defineStore('auth', () => {
     return roles.value.includes(role);
   }
 
+  // Promesa memoizada de la primera resolución de sesión, para que el guard del
+  // router y App.vue compartan UNA sola llamada a /auth/me (evita carreras en
+  // deep-links a rutas protegidas tras recarga dura).
+  let initPromise = null;
+  function ensureLoaded() {
+    if (!initPromise) initPromise = fetchMe();
+    return initPromise;
+  }
+
   /** Carga el perfil desde la cookie de sesión. Silencioso si no hay sesión. */
   async function fetchMe() {
     status.value = 'loading';
@@ -67,6 +76,7 @@ export const useAuthStore = defineStore('auth', () => {
     can,
     hasRole,
     fetchMe,
+    ensureLoaded,
     login,
     logout,
   };

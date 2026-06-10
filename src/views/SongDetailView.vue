@@ -1,18 +1,36 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useSongsStore } from '../stores/songs.store.js';
 import { usePreferencesStore } from '../stores/preferences.store.js';
+import { useAuthStore } from '../stores/auth.store.js';
 import { useTranspose } from '../composables/useTranspose.js';
 import { useChordNotation } from '../composables/useChordNotation.js';
 import SongViewer from '../components/organisms/SongViewer.vue';
 import TransposeControl from '../components/organisms/TransposeControl.vue';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
+import BaseButton from '../components/atoms/BaseButton.vue';
 
 const props = defineProps({ id: { type: String, required: true } });
 const songsStore = useSongsStore();
 const prefs = usePreferencesStore();
+const auth = useAuthStore();
 const route = useRoute();
+const router = useRouter();
+
+const canEdit = computed(() => auth.can('songs:edit'));
+const canDelete = computed(() => auth.can('songs:delete'));
+
+async function removeSong() {
+  if (!canDelete.value) return;
+  if (!window.confirm('¿Eliminar este canto definitivamente?')) return;
+  try {
+    await songsStore.deleteSong(props.id);
+    router.push({ name: 'home' });
+  } catch (err) {
+    error.value = err?.message ?? 'No se pudo eliminar el canto.';
+  }
+}
 
 const backTarget = computed(() => {
   const rep = route.query.rep;
@@ -73,6 +91,27 @@ watch(() => props.id, load);
         <BaseIcon name="back" :size="20" />
         <span>{{ backLabel }}</span>
       </RouterLink>
+
+      <div v-if="canEdit || canDelete" class="song-detail__actions">
+        <BaseButton
+          v-if="canEdit"
+          variant="secondary"
+          size="sm"
+          @click="router.push({ name: 'song-edit', params: { id: props.id } })"
+        >
+          <BaseIcon name="pencil" :size="16" />
+          Editar
+        </BaseButton>
+        <BaseButton
+          v-if="canDelete"
+          variant="danger"
+          size="sm"
+          aria-label="Eliminar canto"
+          @click="removeSong"
+        >
+          <BaseIcon name="trash" :size="16" />
+        </BaseButton>
+      </div>
     </nav>
 
     <p v-if="loading" class="song-detail__status">Cargando canto…</p>
@@ -101,7 +140,15 @@ watch(() => props.id, load);
   gap: var(--space-3);
 }
 .song-detail__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   padding-block: var(--space-1);
+}
+.song-detail__actions {
+  display: inline-flex;
+  gap: var(--space-2);
 }
 .song-detail__back {
   display: inline-flex;

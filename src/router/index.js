@@ -72,7 +72,7 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   if (!to.meta?.requiresPermission) return true;
   const auth = useAuthStore();
-  if (auth.status === 'idle') await auth.fetchMe();
+  await auth.ensureLoaded(); // resuelve la sesión una sola vez (compartida con App.vue)
   if (!auth.can(to.meta.requiresPermission)) {
     return { name: 'home' };
   }

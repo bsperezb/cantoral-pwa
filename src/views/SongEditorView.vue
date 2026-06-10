@@ -30,6 +30,7 @@ Escribe aquí la letra con los acordes encima
 
 const bodyRaw = ref('');
 const status = ref('published');
+const backendId = ref(null); // id numérico del backend (PUT/DELETE lo requieren)
 const tab = ref('edit'); // 'edit' | 'preview'
 const loading = ref(false);
 const saving = ref(false);
@@ -71,6 +72,7 @@ onMounted(async () => {
     const { song } = await api.get(`/songs/${props.id}`);
     bodyRaw.value = song.bodyRaw ?? '';
     status.value = song.status ?? 'published';
+    backendId.value = song.id; // numérico, para PUT/DELETE
   } catch {
     errorMsg.value = 'No se pudo cargar el canto para editar.';
   } finally {
@@ -84,7 +86,7 @@ async function save() {
   errorMsg.value = '';
   try {
     if (isEdit.value) {
-      await api.put(`/songs/${props.id}`, { bodyRaw: bodyRaw.value, status: status.value });
+      await api.put(`/songs/${backendId.value}`, { bodyRaw: bodyRaw.value, status: status.value });
     } else {
       await api.post('/songs', { bodyRaw: bodyRaw.value, status: status.value });
     }
@@ -103,7 +105,7 @@ async function remove() {
   if (!window.confirm('¿Eliminar este canto definitivamente?')) return;
   saving.value = true;
   try {
-    await api.del(`/songs/${props.id}`);
+    await api.del(`/songs/${backendId.value}`);
     router.push({ name: 'home' });
   } catch (err) {
     errorMsg.value = err?.message ?? 'No se pudo eliminar el canto.';

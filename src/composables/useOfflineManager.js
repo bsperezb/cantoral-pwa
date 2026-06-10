@@ -1,6 +1,5 @@
 import { useOfflineStore } from '../stores/offline.store.js';
 import { useSongsStore } from '../stores/songs.store.js';
-import { fetchSongRaw } from '../services/songLoader.js';
 
 /**
  * Composable que orquesta la descarga/eliminación de cantos para uso offline.
@@ -18,8 +17,8 @@ export function useOfflineManager() {
     if (offline.downloading.has(entry.id) || offline.downloadedIds.has(entry.id)) return;
     offline.startDownload(entry.id);
     try {
-      const raw = await fetchSongRaw(entry.file);
-      await songs.repo.save(entry.id, raw, { hash: entry.hash, size: entry.size });
+      // getSong descarga del backend y cachea (parseado) en IndexedDB.
+      await songs.getSong(entry.id);
       offline.markDownloaded(entry.id);
     } finally {
       offline.endDownload(entry.id);
