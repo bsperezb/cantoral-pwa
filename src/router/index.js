@@ -1,10 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '../stores/auth.store.js';
 
 const routes = [
   {
     path: '/',
     name: 'home',
     component: () => import('../views/HomeView.vue'),
+  },
+  {
+    // Estática antes que dinámica; vue-router prioriza segmentos fijos igualmente.
+    path: '/canto/nuevo',
+    name: 'song-new',
+    component: () => import('../views/SongEditorView.vue'),
+    meta: { requiresPermission: 'songs:create' },
+  },
+  {
+    path: '/canto/:id/editar',
+    name: 'song-edit',
+    component: () => import('../views/SongEditorView.vue'),
+    props: true,
+    meta: { requiresPermission: 'songs:edit' },
   },
   {
     path: '/canto/:id',
@@ -49,4 +64,17 @@ const routes = [
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+});
+
+// Guard de permisos: sólo bloquea rutas que declaran `requiresPermission`.
+// Las rutas públicas renderizan al instante (la sesión se resuelve en segundo
+// plano vía App.vue). El backend revalida siempre cada acción protegida.
+router.beforeEach(async (to) => {
+  if (!to.meta?.requiresPermission) return true;
+  const auth = useAuthStore();
+  if (auth.status === 'idle') await auth.fetchMe();
+  if (!auth.can(to.meta.requiresPermission)) {
+    return { name: 'home' };
+  }
+  return true;
 });

@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* Color tokens (light) */
   --color-bg: #f8fafc;
@@ -25,10 +25,14 @@
   --space-6: clamp(1.5rem, 3vw, 2rem);
   --space-8: clamp(2rem, 4vw, 2.75rem);
 
-  /* Typography */
+  /* Typography — Atkinson Hyperlegible para máxima legibilidad/diferenciación
+     de caracteres; JetBrains Mono para acordes (alineación monoespaciada). */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+    'Atkinson Hyperlegible', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
+    sans-serif;
+  --font-mono:
+    'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas,
+    monospace;
 
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
@@ -60,8 +64,29 @@
   --content-max-width: 760px;
 }
 
+/* Paleta oscura. Se aplica cuando el usuario elige 'dark' explícitamente
+   (data-theme="dark") o cuando elige 'auto' y el sistema prefiere oscuro.
+   El modo CLARO es el predeterminado. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0b1220;
+  --color-surface: #111827;
+  --color-surface-2: #1f2937;
+  --color-text: #f1f5f9;
+  --color-text-muted: #94a3b8;
+  --color-border: #1f2937;
+  --color-primary: #818cf8;
+  --color-primary-hover: #a5b4fc;
+  --color-primary-contrast: #0b1220;
+  --color-accent: #2dd4bf;
+  --color-chord: #a5b4fc;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme='auto'] {
+    color-scheme: dark;
+
     --color-bg: #0b1220;
     --color-surface: #111827;
     --color-surface-2: #1f2937;

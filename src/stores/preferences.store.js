@@ -6,13 +6,13 @@ const db = useIndexedDB();
 
 export const usePreferencesStore = defineStore('preferences', () => {
   const notation = ref('english'); // 'english' | 'latin'
-  const theme = ref('auto'); // 'auto' | 'light' | 'dark'
+  const theme = ref('light'); // 'light' (default) | 'dark' | 'auto'
   const fontScale = ref(1);
   const loaded = ref(false);
 
   async function load() {
     notation.value = (await db.get(STORES.preferences, 'notation')) ?? 'english';
-    theme.value = (await db.get(STORES.preferences, 'theme')) ?? 'auto';
+    theme.value = (await db.get(STORES.preferences, 'theme')) ?? 'light';
     fontScale.value = (await db.get(STORES.preferences, 'fontScale')) ?? 1;
     loaded.value = true;
   }
