@@ -48,7 +48,7 @@ const longLines = computed(() => {
   return out;
 });
 const longestLine = computed(() =>
-  bodyRaw.value.split('\n').reduce((m, l) => Math.max(m, l.length), 0),
+  bodyRaw.value.split('\n').reduce((m, l) => Math.max(m, l.length), 0)
 );
 
 // Vista previa parseada (tolerante a errores mientras se escribe).
@@ -62,7 +62,7 @@ const preview = computed(() => {
 });
 
 const canSave = computed(
-  () => !saving.value && bodyRaw.value.trim().length > 0 && longLines.value.length === 0,
+  () => !saving.value && bodyRaw.value.trim().length > 0 && longLines.value.length === 0
 );
 
 onMounted(async () => {

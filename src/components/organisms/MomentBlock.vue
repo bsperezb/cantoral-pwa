@@ -73,12 +73,7 @@ const songsCount = computed(() => props.moment.songIds.length);
           @keydown.enter.prevent="commit"
           @keydown.escape.prevent="cancel"
         />
-        <button
-          v-else
-          type="button"
-          class="moment__title-btn"
-          @click="startEdit"
-        >
+        <button v-else type="button" class="moment__title-btn" @click="startEdit">
           <span>{{ moment.title }}</span>
           <BaseIcon name="pencil" :size="13" />
         </button>

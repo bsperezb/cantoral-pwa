@@ -28,7 +28,7 @@ onMounted(async () => {
 });
 
 const template = computed(() =>
-  rep.value ? TEMPLATES[rep.value.templateType] ?? TEMPLATES.blank : null
+  rep.value ? (TEMPLATES[rep.value.templateType] ?? TEMPLATES.blank) : null
 );
 const songsById = computed(() => songsStore.byId);
 const excludedForPicker = computed(() => {
@@ -112,9 +112,7 @@ const totalSongs = computed(
             {{ template.name }}
           </span>
           ·
-          {{ rep.moments.length }} momentos
-          ·
-          {{ totalSongs }} cantos
+          {{ rep.moments.length }} momentos · {{ totalSongs }} cantos
         </p>
       </div>
       <button

@@ -2,8 +2,18 @@ import SongList from './SongList.vue';
 
 const SONGS = [
   { id: 'como-el-ciervo', title: 'Como el Ciervo', artist: 'Marcos Witt', tags: ['adoracion'] },
-  { id: 'dios-manda-lluvia', title: 'Dios Manda Lluvia', artist: 'Hillsong', tags: ['alabanza', 'celebracion'] },
-  { id: 'pescador-de-hombres', title: 'Pescador de Hombres', artist: 'Cesareo Gabarain', tags: ['entrada'] },
+  {
+    id: 'dios-manda-lluvia',
+    title: 'Dios Manda Lluvia',
+    artist: 'Hillsong',
+    tags: ['alabanza', 'celebracion'],
+  },
+  {
+    id: 'pescador-de-hombres',
+    title: 'Pescador de Hombres',
+    artist: 'Cesareo Gabarain',
+    tags: ['entrada'],
+  },
   { id: 'tu-reinaras', title: 'Tú Reinarás', artist: null, tags: ['coro'] },
 ];
 

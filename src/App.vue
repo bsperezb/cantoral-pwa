@@ -21,7 +21,9 @@ const loginOpen = ref(false);
 
 const themeIsDark = computed(() => {
   const t = prefs.theme;
-  return t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  return (
+    t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  );
 });
 
 function closeDrawer() {

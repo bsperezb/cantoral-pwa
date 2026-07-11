@@ -11,7 +11,15 @@ const SAMPLE_SONG = {
     {
       type: 'intro',
       lines: [
-        { type: 'chord', chords: [{ chord: 'G', column: 0 }, { chord: 'D', column: 4 }, { chord: 'Em', column: 8 }, { chord: 'C', column: 12 }] },
+        {
+          type: 'chord',
+          chords: [
+            { chord: 'G', column: 0 },
+            { chord: 'D', column: 4 },
+            { chord: 'Em', column: 8 },
+            { chord: 'C', column: 12 },
+          ],
+        },
       ],
     },
     {
@@ -19,12 +27,18 @@ const SAMPLE_SONG = {
       lines: [
         {
           type: 'chord-lyric',
-          chords: [{ chord: 'G', column: 0 }, { chord: 'Em', column: 13 }],
+          chords: [
+            { chord: 'G', column: 0 },
+            { chord: 'Em', column: 13 },
+          ],
           text: 'Como el ciervo busca las aguas',
         },
         {
           type: 'chord-lyric',
-          chords: [{ chord: 'C', column: 0 }, { chord: 'D', column: 10 }],
+          chords: [
+            { chord: 'C', column: 0 },
+            { chord: 'D', column: 10 },
+          ],
           text: 'así mi alma te busca a ti',
         },
       ],
@@ -34,7 +48,10 @@ const SAMPLE_SONG = {
       lines: [
         {
           type: 'chord-lyric',
-          chords: [{ chord: 'G', column: 0 }, { chord: 'D/F#', column: 5 }],
+          chords: [
+            { chord: 'G', column: 0 },
+            { chord: 'D/F#', column: 5 },
+          ],
           text: 'Sólo tú eres mi Dios',
         },
         { type: 'lyric', text: 'y mi alma tiene sed de ti' },

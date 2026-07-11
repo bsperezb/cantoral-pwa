@@ -60,11 +60,7 @@ const dateLabel = computed(() => {
         {{ template.name }}
       </span>
       <div class="rep-card__actions">
-        <button
-          type="button"
-          class="rep-card__btn rep-card__btn--ghost"
-          @click="$emit('edit')"
-        >
+        <button type="button" class="rep-card__btn rep-card__btn--ghost" @click="$emit('edit')">
           <BaseIcon name="pencil" :size="14" />
           Editar
         </button>

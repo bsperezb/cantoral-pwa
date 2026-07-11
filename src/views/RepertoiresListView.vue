@@ -112,12 +112,7 @@ function present(rep) {
           <div class="dialog__panel">
             <header class="dialog__head">
               <h2 id="rep-new-title" class="dialog__title">Nuevo repertorio</h2>
-              <button
-                type="button"
-                class="dialog__close"
-                aria-label="Cerrar"
-                @click="cancelCreate"
-              >
+              <button type="button" class="dialog__close" aria-label="Cerrar" @click="cancelCreate">
                 <BaseIcon name="close" :size="20" />
               </button>
             </header>

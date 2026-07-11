@@ -1,11 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import {
-  loadAll,
-  saveOne,
-  deleteOne,
-  getStorageMode,
-} from '../services/repertoireStorage.js';
+import { loadAll, saveOne, deleteOne, getStorageMode } from '../services/repertoireStorage.js';
 import { getTemplate } from '../services/repertoireTemplates.js';
 
 const newId = () =>
@@ -25,9 +20,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   const loaded = ref(false);
   const storageMode = ref(getStorageMode());
 
-  const sorted = computed(() =>
-    [...items.value].sort((a, b) => b.updatedAt - a.updatedAt)
-  );
+  const sorted = computed(() => [...items.value].sort((a, b) => b.updatedAt - a.updatedAt));
 
   async function load() {
     items.value = await loadAll();

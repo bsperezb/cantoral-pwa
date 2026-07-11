@@ -20,10 +20,7 @@ const filtered = computed(() => {
     .filter((s) => !excluded.value.has(s.id))
     .filter((s) => {
       if (!q) return true;
-      return (
-        s.title?.toLowerCase().includes(q) ||
-        s.artist?.toLowerCase().includes(q)
-      );
+      return s.title?.toLowerCase().includes(q) || s.artist?.toLowerCase().includes(q);
     });
 });
 
@@ -49,12 +46,7 @@ function pick(songId) {
         <div class="picker__sheet">
           <header class="picker__head">
             <h2 class="picker__title">{{ title }}</h2>
-            <button
-              type="button"
-              class="picker__close"
-              aria-label="Cerrar"
-              @click="emit('close')"
-            >
+            <button type="button" class="picker__close" aria-label="Cerrar" @click="emit('close')">
               <BaseIcon name="close" :size="20" />
             </button>
           </header>
