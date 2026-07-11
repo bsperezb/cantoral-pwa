@@ -30,6 +30,9 @@ const items = computed(() => {
       highlight: true,
     });
   }
+  if (auth.can('users:manage')) {
+    list.push({ name: 'users-admin', label: 'Usuarios', icon: 'users', match: ['users-admin'] });
+  }
   list.push({ name: 'settings', label: 'Ajustes', icon: 'settings', match: ['settings'] });
   return list;
 });

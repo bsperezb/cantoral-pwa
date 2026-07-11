@@ -38,6 +38,12 @@ const routes = [
     component: () => import('../views/OfflineManagerView.vue'),
   },
   {
+    path: '/usuarios',
+    name: 'users-admin',
+    component: () => import('../views/UsersAdminView.vue'),
+    meta: { requiresPermission: 'users:manage' },
+  },
+  {
     path: '/ajustes',
     name: 'settings',
     component: () => import('../views/SettingsView.vue'),
