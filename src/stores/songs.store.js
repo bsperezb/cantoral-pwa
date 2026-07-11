@@ -65,6 +65,15 @@ export const useSongsStore = defineStore('songs', () => {
     }
   }
 
+  /**
+   * Busca cantos en el backend (FTS español por título/artista/LETRA, rankeado
+   * por relevancia). Lanza si no hay red: el caller decide el fallback local.
+   */
+  async function searchSongs(q) {
+    const data = await api.get(`/songs?q=${encodeURIComponent(q)}&limit=50`);
+    return (data.songs ?? []).map(mapSummary);
+  }
+
   /** Elimina un canto del backend (requiere permiso) y refresca el catálogo. */
   async function deleteSong(id) {
     const entry = manifest.value.find((s) => s.id === id);
@@ -86,6 +95,7 @@ export const useSongsStore = defineStore('songs', () => {
     error,
     byId,
     loadManifest,
+    searchSongs,
     getSong,
     deleteSong,
     repo,

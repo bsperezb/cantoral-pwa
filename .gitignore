@@ -21,3 +21,6 @@ PLAN.md
 # Variables de entorno locales
 .env
 .env.local
+
+# Indice local de CodeGraph
+.codegraph/

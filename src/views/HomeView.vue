@@ -12,12 +12,17 @@ const categoriesStore = useCategoriesStore();
 const selectedCategory = ref(null);
 const downloadedIds = ref(new Set());
 
-const filteredSongs = computed(() => {
-  if (!selectedCategory.value) return songsStore.manifest;
-  return songsStore.manifest.filter((s) => (s.tags ?? []).includes(selectedCategory.value));
-});
+// La búsqueda corre sobre el manifest completo (local + FTS remota por letra);
+// el filtro de categoría se aplica DESPUÉS, sobre el resultado combinado.
+const { query, results, searching } = useSearch(
+  computed(() => songsStore.manifest),
+  (q) => songsStore.searchSongs(q)
+);
 
-const { query, results } = useSearch(filteredSongs);
+const visibleSongs = computed(() => {
+  if (!selectedCategory.value) return results.value;
+  return results.value.filter((s) => (s.tags ?? []).includes(selectedCategory.value));
+});
 
 onMounted(async () => {
   await songsStore.loadManifest();
@@ -41,7 +46,10 @@ onMounted(async () => {
       {{ songsStore.error }}
     </p>
 
-    <SongList v-else :songs="results" :downloaded-ids="downloadedIds" />
+    <template v-else>
+      <p v-if="searching" class="home__searching" role="status">Buscando en las letras…</p>
+      <SongList :songs="visibleSongs" :downloaded-ids="downloadedIds" />
+    </template>
   </div>
 </template>
 
@@ -58,5 +66,11 @@ onMounted(async () => {
 }
 .home__status--error {
   color: var(--color-danger);
+}
+.home__searching {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  text-align: center;
 }
 </style>
