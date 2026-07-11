@@ -24,3 +24,6 @@ PLAN.md
 
 # Indice local de CodeGraph
 .codegraph/
+
+# Artefactos de sesiones Playwright MCP
+.playwright-mcp/
