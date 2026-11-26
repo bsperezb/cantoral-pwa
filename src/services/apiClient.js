@@ -1,6 +1,9 @@
 // Cliente HTTP del backend (cantoral-back). Envía cookies httpOnly (auth) con
 // credentials:'include' y reintenta UNA vez tras refrescar el access token en 401.
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+// En producción la API vive en el mismo origen (`/api/v1`, enrutada por Traefik); en dev, en :3000.
+const BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? '/api/v1' : 'http://localhost:3000/api/v1');
 
 /** Error de API con código HTTP y detalles de validación opcionales. */
 export class ApiError extends Error {
@@ -13,6 +16,16 @@ export class ApiError extends Error {
 }
 
 const NO_REFRESH = new Set(['/auth/login', '/auth/refresh', '/auth/logout']);
+
+// Un solo refresh en vuelo: el backend rota el refresh token y trata su reuso como robo
+// (revoca todas las sesiones), así que 401 simultáneos NO deben refrescar cada uno por su cuenta.
+let refreshing = null;
+function refreshOnce() {
+  refreshing ??= request('/auth/refresh', { method: 'POST' }, true).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
 
 async function request(path, { method = 'GET', body, headers } = {}, retry = false) {
   const res = await fetch(`${BASE_URL}${path}`, {
@@ -28,7 +41,7 @@ async function request(path, { method = 'GET', body, headers } = {}, retry = fal
   // Access token expirado: intenta refrescar una sola vez y reintenta.
   if (res.status === 401 && !retry && !NO_REFRESH.has(path)) {
     try {
-      await request('/auth/refresh', { method: 'POST' }, true);
+      await refreshOnce();
       return request(path, { method, body, headers }, true);
     } catch {
       /* refresh falló: cae al manejo de error normal */
@@ -39,7 +52,9 @@ async function request(path, { method = 'GET', body, headers } = {}, retry = fal
   const data = isJson ? await res.json() : null;
 
   if (!res.ok) {
-    throw new ApiError(data?.message || `Error ${res.status}`, res.status, data?.details);
+    // El backend responde { error: { message, details } }.
+    const err = data?.error ?? data;
+    throw new ApiError(err?.message || `Error ${res.status}`, res.status, err?.details);
   }
   return data;
 }
