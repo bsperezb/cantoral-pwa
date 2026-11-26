@@ -1,5 +1,15 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 
+const DISMISSED_KEY = 'cantoral-install-dismissed';
+
+function wasDismissed() {
+  try {
+    return localStorage.getItem(DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Composable que captura el evento `beforeinstallprompt` y expone una API simple.
  */
@@ -10,7 +20,17 @@ export function useInstallPrompt() {
   function onBeforeInstall(e) {
     e.preventDefault();
     deferredEvent = e;
-    installable.value = true;
+    installable.value = !wasDismissed();
+  }
+
+  /** El usuario descarta el aviso: se oculta y no vuelve a molestar en próximas visitas. */
+  function dismiss() {
+    installable.value = false;
+    try {
+      localStorage.setItem(DISMISSED_KEY, '1');
+    } catch {
+      /* sin almacenamiento: queda oculto solo durante esta sesión */
+    }
   }
 
   function onInstalled() {
@@ -36,5 +56,5 @@ export function useInstallPrompt() {
     window.removeEventListener('appinstalled', onInstalled);
   });
 
-  return { installable, promptInstall };
+  return { installable, promptInstall, dismiss };
 }

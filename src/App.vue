@@ -11,7 +11,7 @@ import AppDrawer from './components/molecules/AppDrawer.vue';
 import LoginModal from './components/organisms/LoginModal.vue';
 
 const { initAutoDownloadOnInstall } = useOfflineManager();
-const { installable, promptInstall } = useInstallPrompt();
+const { installable, promptInstall, dismiss: dismissInstall } = useInstallPrompt();
 const prefs = usePreferencesStore();
 const auth = useAuthStore();
 const { toggle: toggleTheme } = useTheme();
@@ -93,7 +93,7 @@ onMounted(() => {
 
     <main id="main-content" class="app-shell__main">
       <RouterView v-slot="{ Component }">
-        <Suspense>
+        <Suspense v-if="Component">
           <component :is="Component" />
           <template #fallback>
             <p class="app-shell__loading">Cargando…</p>
@@ -105,6 +105,14 @@ onMounted(() => {
     <div v-if="installable" class="app-shell__install" role="dialog">
       <p>Instala Cantoral en tu dispositivo para acceso offline completo.</p>
       <button type="button" @click="promptInstall">Instalar</button>
+      <button
+        type="button"
+        class="app-shell__install-close"
+        aria-label="Cerrar aviso de instalación"
+        @click="dismissInstall"
+      >
+        <BaseIcon name="close" :size="20" />
+      </button>
     </div>
 
     <LoginModal v-if="loginOpen" @close="loginOpen = false" @success="loginOpen = false" />
@@ -309,5 +317,15 @@ onMounted(() => {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   font-weight: 600;
+  min-height: 44px;
+}
+.app-shell__install .app-shell__install-close {
+  background: transparent;
+  color: inherit;
+  min-width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 </style>
