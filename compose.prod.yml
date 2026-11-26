@@ -1,0 +1,26 @@
+# Producción detrás de Traefik (compartido, vive en el server). Esta base NO declara
+# routing: las labels van en un overlay que elige deploy.sh según ENABLE_TLS:
+#   ENABLE_TLS=false -> compose.ip.yml  (sin dominio: HTTP por IP, temporal)
+#   ENABLE_TLS=true  -> compose.tls.yml (con dominio: HTTPS Let's Encrypt)
+# Requiere la red externa `traefik-public` (la crea el compose de Traefik).
+name: cantoral-front-prod
+
+services:
+  cantoral-web:
+    build:
+      context: .
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+    image: cantoral-web:latest
+    restart: unless-stopped
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/ >/dev/null || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [traefik-public]
+
+networks:
+  traefik-public:
+    external: true
