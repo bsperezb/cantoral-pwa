@@ -5,9 +5,9 @@
   "type": "module",
   "description": "Cantoral PWA — Vue 3 + Vite",
   "scripts": {
-    "predev": "node scripts/build-songs-manifest.js && node scripts/build-icons.js",
+    "predev": "node scripts/build-icons.js",
     "dev": "vite --host",
-    "prebuild": "node scripts/build-songs-manifest.js && node scripts/build-icons.js",
+    "prebuild": "node scripts/build-icons.js",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

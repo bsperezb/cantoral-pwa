@@ -10,7 +10,6 @@ storybook-static
 !.vscode/extensions.json
 .idea
 *.log
-public/songs/index.json
 
 *storybook.log
 
