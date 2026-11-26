@@ -1,91 +1,58 @@
 # Cantoral PWA
 
-PWA para visualizar cantos con acordes, transposición y uso offline — pensada para coros parroquiales. Vue 3 + Vite, sin frameworks CSS.
-
-🎵 **Demo**: https://bsperezb.github.io/cantoral-pwa/
+PWA para visualizar cantos con acordes, transposición y uso offline — pensada para coros parroquiales. Vue 3 + Vite, sin frameworks CSS. Consume la API de [`cantoral-back`](https://github.com/bsperezb/cantoral-back).
 
 ## Características
 
-- **Motor de acordes** con detección heurística, transposición ±12 semitonos y conversión latino ↔ inglés (Do ↔ C).
-- **Dos formatos de canto** en `public/songs/`:
-  - Nativo con frontmatter YAML (`---\ntitle: ...\n---`) y secciones `[Verso]`, `[Coro]`, …
-  - **laCuerda.net** real (header `====` con `| ARTISTA:/CANCION:/AUTOR:/ALBUM:`, secciones sin corchetes como `CORO`, `INTRO:` inline). Los cantos se pueden copiar tal cual desde `acordes.lacuerda.net`.
-- **PWA instalable**: manifest, Service Worker (Workbox), iconos PNG 192/512 + maskable. Al instalarse se descargan todos los cantos del manifest para uso offline.
-- **Offline manager**: lista todos los cantos, permite descargar/eliminar individualmente o en masa, muestra espacio usado.
-- **Mobile-first**: diseño probado a 360px, controles táctiles mínimo 44px, dark mode automático (`prefers-color-scheme`).
-- **Accesible**: skip-link, `prefers-reduced-motion`, focus-visible, ARIA en controles interactivos.
+- **Motor de acordes** con detección heurística, transposición ±12 semitonos y conversión latino ↔ inglés (Do ↔ C). La tonalidad mostrada sigue la transposición.
+- **Catálogo desde la API** (única fuente de verdad), con **búsqueda por fragmento de letra** (FTS del backend) y filtro local instantáneo; si no hay red cae a lo local.
+- **Dos formatos de canto** (los parsea el cliente desde `bodyRaw`): nativo con frontmatter YAML y **laCuerda.net** real.
+- **Auth + RBAC**: login por cookies httpOnly; la UI se gatea por permisos (crear/editar/eliminar cantos, gestión de usuarios).
+- **Repertorios** (Misa / Adoración / en blanco) con modo presentación.
+- **PWA instalable y offline**: Service Worker (Workbox), caché del catálogo y cantos en IndexedDB. El aviso de instalación se puede cerrar y no vuelve a molestar.
+- **Mobile-first** (360px), tema claro/oscuro, accesible (skip-link, focus-visible, ARIA, `prefers-reduced-motion`).
 
 ## Stack
 
 Vue 3 (`<script setup>`) · Vite · Pinia · Vue Router · IndexedDB (`idb`) · `vite-plugin-pwa` · Vitest · oxlint · Prettier.
 
-## Scripts
+## Desarrollo
 
 ```bash
-npm run dev         # http://localhost:5173 (regenera manifest + iconos antes)
-npm run build       # dist/ listo para despliegue
-npm run preview     # sirve dist/ en http://localhost:4173
-npm test            # 65 tests unitarios (Vitest)
-npm run lint        # oxlint sobre src/ y scripts/
-npm run format      # prettier --write
+cp .env.example .env   # VITE_API_URL=http://localhost:3000/api/v1
+npm install
+npm run dev            # http://localhost:5173 (requiere el backend en :3000)
+npm test               # Vitest
+npm run lint           # oxlint
+npm run format:check   # prettier
+npm run build          # dist/
+npm run preview        # sirve dist/ en :4173 (útil para validar el service worker)
 ```
 
-Los tests E2E se ejecutan con el **MCP de Playwright** desde el agente (ver `tests/e2e/scenarios.md`).
-
-## Añadir cantos
-
-Coloca un archivo `.song` en `public/songs/`. Se soportan ambos formatos:
-
-```
----
-title: Como el Ciervo
-artist: Marcos Witt
-key: G
-tags: [adoracion, entrada]
----
-
-[Verso]
-G            Em
-Como el ciervo busca
-```
-
-o el formato laCuerda real:
-
-```
-=====================================================================
-| ARTISTA: ...                                                      |
-| CANCION: ...                                                      |
-=====================================================================
-
-INTRO:  Dm7 - G - Cmaj7 - Fmaj7
-
- Dm7          G
-Yo pienso que, no son tan inútiles...
-```
-
-`scripts/build-songs-manifest.js` se ejecuta automáticamente en `predev`/`prebuild` y regenera `public/songs/index.json`.
+Los E2E se ejecutan con el **MCP de Playwright** desde el agente (ver `tests/e2e/scenarios.md`).
 
 ## Estructura
 
 ```
 src/
-├── services/
-│   ├── chordEngine/     # Detector, transposer, notation converter
-│   ├── parsers/         # Native, laCuerda, FormatDetector
-│   ├── songLoader.js    # fetch de manifest y .song
-│   └── songRepository.js
-├── composables/         # useTranspose, useChordNotation, useOfflineManager…
-├── stores/              # Pinia: songs, categories, preferences, offline
-├── components/
-│   ├── atoms/           # Button, Input, Icon, Chip, Tag, Toggle, ProgressBar
-│   ├── molecules/       # SearchBar, ChordLyricBlock, CategoryFilter…
-│   └── organisms/       # SongList, SongViewer, TransposeControl
-└── views/               # Home, SongDetail, Categories, OfflineManager, Settings
+├── services/    # apiClient, songRepository (IndexedDB), chordEngine/, parsers/
+├── composables/ # useTranspose, useSearch, useTheme, useInstallPrompt, useOfflineManager…
+├── stores/      # Pinia: auth, songs, users, repertoires, categories, offline, preferences
+├── components/  # atoms/ molecules/ organisms/ (Atomic Design)
+└── views/       # Home, SongDetail, SongEditor, UsersAdmin, Repertoires*, Offline, Settings…
 ```
 
 ## Despliegue
 
-GitHub Actions (`.github/workflows/deploy.yml`) hace lint + tests + build con `GITHUB_PAGES=true` y publica `dist/` en GitHub Pages en cada push a `main`.
+Imagen de producción (`Dockerfile`: build con Node → nginx) detrás de un **Traefik compartido** del
+server, **en el mismo host que la API** (`/` → front, `/api` → backend; el front se compila con
+`VITE_API_URL=/api/v1`, así no hay CORS y las cookies `SameSite=Strict` funcionan).
+
+- Archivos: `compose.prod.yml` · overlays de routing `compose.ip.yml` / `compose.tls.yml` · `.env.prod.example` · `deploy.sh`.
+- **Feature flag `ENABLE_TLS`** (`.env`): `false` (por defecto) = sin dominio, HTTP por IP; `true` = con dominio (`SITE_HOST`), HTTPS Let's Encrypt + redirect. Mismo valor que en `cantoral-back`.
+- En el server: `git clone` → `cp .env.prod.example .env` → `bash deploy.sh`. El Traefik del server y el orden de despliegue están documentados en el README de `cantoral-back`.
+
+> El service worker (PWA/offline) solo funciona en HTTPS o `localhost`.
 
 ## Licencia
 
