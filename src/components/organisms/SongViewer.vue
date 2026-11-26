@@ -46,8 +46,11 @@ const measure = async () => {
   const sections = root.value.querySelectorAll('.song-viewer__section');
   let scale = 1;
   for (const section of sections) {
-    const available = section.clientWidth;
-    if (!available) continue;
+    // clientWidth incluye el padding de la sección; el texto solo dispone del ancho interior.
+    const style = getComputedStyle(section);
+    const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    const available = section.clientWidth - padding;
+    if (available <= 0) continue;
     const candidates = section.querySelectorAll(
       '.chord-lyric__chords, .chord-lyric__text, .song-viewer__lyric, .chord-line'
     );
@@ -90,7 +93,7 @@ watch(() => [props.song, props.transform], scheduleMeasure);
       <p v-if="song.metadata.artist" class="song-viewer__artist">{{ song.metadata.artist }}</p>
       <div v-if="song.metadata.key || song.metadata.tempo" class="song-viewer__meta">
         <span v-if="song.metadata.key"
-          >Tonalidad: <strong>{{ song.metadata.key }}</strong></span
+          >Tonalidad: <strong>{{ transform(song.metadata.key) }}</strong></span
         >
         <span v-if="song.metadata.tempo"
           >Tempo: <strong>{{ song.metadata.tempo }}</strong></span
