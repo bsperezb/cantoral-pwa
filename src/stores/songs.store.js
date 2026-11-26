@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { createSongRepository } from '../services/songRepository.js';
-import { api } from '../services/apiClient.js';
+import { api, ApiError } from '../services/apiClient.js';
 import { useIndexedDB, STORES } from '../composables/useIndexedDB.js';
 
 const repo = createSongRepository();
@@ -21,6 +21,20 @@ function mapSummary(s) {
   };
 }
 
+/** Trae TODAS las páginas del catálogo (el backend limita `limit` a 100). */
+async function fetchAllSongs() {
+  const all = [];
+  let page = 1;
+  let pages = 1;
+  do {
+    const data = await api.get(`/songs?limit=100&page=${page}`);
+    all.push(...(data.songs ?? []));
+    pages = data.pages ?? 1;
+    page += 1;
+  } while (page <= pages);
+  return all;
+}
+
 export const useSongsStore = defineStore('songs', () => {
   const manifest = ref([]); // [{ id(slug), backendId, title, artist, tags[], key, status }]
   const manifestLoadedAt = ref(null);
@@ -31,8 +45,7 @@ export const useSongsStore = defineStore('songs', () => {
     loadingManifest.value = true;
     error.value = null;
     try {
-      const data = await api.get('/songs?limit=100');
-      const mapped = (data.songs ?? []).map(mapSummary);
+      const mapped = (await fetchAllSongs()).map(mapSummary);
       manifest.value = mapped;
       manifestLoadedAt.value = new Date().toISOString();
       // Cachea el catálogo (objeto plano, no el proxy reactivo) para uso offline.
@@ -58,7 +71,12 @@ export const useSongsStore = defineStore('songs', () => {
     try {
       const { song } = await api.get(`/songs/${encodeURIComponent(id)}`);
       return repo.save(id, song.bodyRaw, { hash: song.updatedAt, size: song.bodyRaw?.length });
-    } catch {
+    } catch (err) {
+      // Un 404 es definitivo (canto eliminado o despublicado): no se sirve la copia vieja.
+      if (err instanceof ApiError && err.status === 404) {
+        await repo.remove(id);
+        throw new Error('Este canto ya no está disponible.');
+      }
       const cached = await repo.get(id);
       if (cached) return cached;
       throw new Error('No se pudo cargar el canto.');
@@ -77,7 +95,10 @@ export const useSongsStore = defineStore('songs', () => {
   /** Elimina un canto del backend (requiere permiso) y refresca el catálogo. */
   async function deleteSong(id) {
     const entry = manifest.value.find((s) => s.id === id);
-    await api.del(`/songs/${entry?.backendId ?? id}`);
+    // DELETE exige el id numérico: si el catálogo no está cargado, se resuelve desde el detalle.
+    const backendId =
+      entry?.backendId ?? (await api.get(`/songs/${encodeURIComponent(id)}`)).song.id;
+    await api.del(`/songs/${backendId}`);
     await repo.remove(id);
     await loadManifest();
   }

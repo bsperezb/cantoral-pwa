@@ -61,8 +61,14 @@ const preview = computed(() => {
   }
 });
 
+// Al editar, no se puede guardar hasta tener el id numérico (PUT /songs/null si la carga falló).
 const canSave = computed(
-  () => !saving.value && bodyRaw.value.trim().length > 0 && longLines.value.length === 0
+  () =>
+    !saving.value &&
+    !loading.value &&
+    (!isEdit.value || backendId.value != null) &&
+    bodyRaw.value.trim().length > 0 &&
+    longLines.value.length === 0
 );
 
 onMounted(async () => {
