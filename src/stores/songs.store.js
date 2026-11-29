@@ -15,7 +15,9 @@ function mapSummary(s) {
     backendId: s.id,
     title: s.title,
     artist: s.artistName ?? null,
-    tags: (s.tags ?? []).map((t) => (typeof t === 'string' ? t : t.slug)),
+    // `tags` = nombres para mostrar; `categories` = slugs para filtrar (las categorías son el único etiquetado).
+    tags: (s.categories ?? []).map((c) => c.name),
+    categories: (s.categories ?? []).map((c) => c.slug),
     key: s.songKey ?? null,
     status: s.status,
   };
@@ -36,7 +38,7 @@ async function fetchAllSongs() {
 }
 
 export const useSongsStore = defineStore('songs', () => {
-  const manifest = ref([]); // [{ id(slug), backendId, title, artist, tags[], key, status }]
+  const manifest = ref([]); // [{ id(slug), backendId, title, artist, tags[] (nombres), categories[] (slugs), key, status }]
   const manifestLoadedAt = ref(null);
   const loadingManifest = ref(false);
   const error = ref(null);
@@ -70,7 +72,19 @@ export const useSongsStore = defineStore('songs', () => {
   async function getSong(id) {
     try {
       const { song } = await api.get(`/songs/${encodeURIComponent(id)}`);
-      return repo.save(id, song.bodyRaw, { hash: song.updatedAt, size: song.bodyRaw?.length });
+      return repo.save(id, song.bodyRaw, {
+        hash: song.updatedAt,
+        size: song.bodyRaw?.length,
+        // Título/artista/tono de la BD mandan sobre lo parseado del texto (cantos laCuerda, edición por formulario).
+        metadata: { title: song.title, artist: song.artistName ?? null, key: song.songKey ?? null },
+        extra: {
+          backendId: song.id,
+          sourceFormat: song.sourceFormat,
+          createdByName: song.createdByName ?? null,
+          createdAt: song.createdAt ?? null,
+          categories: (song.categories ?? []).map((c) => ({ name: c.name, slug: c.slug })),
+        },
+      });
     } catch (err) {
       // Un 404 es definitivo (canto eliminado o despublicado): no se sirve la copia vieja.
       if (err instanceof ApiError && err.status === 404) {

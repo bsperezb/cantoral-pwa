@@ -1,12 +1,17 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { parseSong } from '../services/parsers/index.js';
 import { api } from '../services/apiClient.js';
+import { splitNative, composeNative } from '../services/songDocument.js';
 import { useAuthStore } from '../stores/auth.store.js';
+import { useCategoriesStore } from '../stores/categories.store.js';
+import { usePreferencesStore } from '../stores/preferences.store.js';
 import SongViewer from '../components/organisms/SongViewer.vue';
 import BaseButton from '../components/atoms/BaseButton.vue';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
+import KeySelector from '../components/molecules/KeySelector.vue';
+import CategoryMultiSelect from '../components/molecules/CategoryMultiSelect.vue';
 
 const props = defineProps({
   id: { type: String, default: null },
@@ -14,30 +19,53 @@ const props = defineProps({
 
 const router = useRouter();
 const auth = useAuthStore();
+const categoriesStore = useCategoriesStore();
+const prefs = usePreferencesStore();
 
 const MAX_LINE = 120; // máximo generoso de caracteres por línea (alineación de acordes)
-const PLACEHOLDER = `---
-title: Nombre del canto
-artist: Intérprete
-key: G
-tags: [adoracion]
----
-
-[Verso]
+// El cuerpo es solo letra y acordes: título, artista y tono van en el formulario.
+const PLACEHOLDER = `[Verso]
 G            Em
 Escribe aquí la letra con los acordes encima
+
+[Coro]
+C            D
 `;
 
+// Metadatos (formulario) + cuerpo (textarea).
+const title = ref('');
+const artist = ref('');
+const songKey = ref(null); // canónico en inglés: 'C', 'F#', 'Bbm'
+const categories = ref([]); // slugs
 const bodyRaw = ref('');
 const status = ref('published');
+// Frontmatter que el formulario no controla (capo, author…) y si el texto se guarda como nativo.
+const preserved = ref([]);
+const composeAsNative = ref(true);
+
 const backendId = ref(null); // id numérico del backend (PUT/DELETE lo requieren)
 const tab = ref('edit'); // 'edit' | 'preview'
 const loading = ref(false);
 const saving = ref(false);
 const errorMsg = ref('');
+const touched = reactive({ title: false, key: false });
 
 const isEdit = computed(() => !!props.id);
 const canDelete = computed(() => isEdit.value && auth.can('songs:delete'));
+
+const titleMissing = computed(() => !title.value.trim());
+const keyMissing = computed(() => !songKey.value);
+
+// Texto final que se guarda: nativo (frontmatter + cuerpo) o, en cantos laCuerda, el texto tal cual.
+const documentText = computed(() =>
+  composeAsNative.value
+    ? composeNative(
+        { title: title.value || ' ', artist: artist.value, songKey: songKey.value },
+        preserved.value,
+        bodyRaw.value
+      )
+    : bodyRaw.value
+);
 
 // Validación: líneas que exceden el máximo (1-indexadas).
 const longLines = computed(() => {
@@ -51,11 +79,20 @@ const longestLine = computed(() =>
   bodyRaw.value.split('\n').reduce((m, l) => Math.max(m, l.length), 0)
 );
 
-// Vista previa parseada (tolerante a errores mientras se escribe).
+// Vista previa parseada (tolerante a errores mientras se escribe); el formulario manda sobre el texto.
 const preview = computed(() => {
   if (!bodyRaw.value.trim()) return null;
   try {
-    return parseSong(bodyRaw.value);
+    const parsed = parseSong(documentText.value);
+    return {
+      ...parsed,
+      metadata: {
+        ...parsed.metadata,
+        title: title.value.trim() || parsed.metadata.title,
+        artist: artist.value.trim() || null,
+        key: songKey.value,
+      },
+    };
   } catch {
     return null;
   }
@@ -67,18 +104,34 @@ const canSave = computed(
     !saving.value &&
     !loading.value &&
     (!isEdit.value || backendId.value != null) &&
+    !titleMissing.value &&
+    !keyMissing.value &&
     bodyRaw.value.trim().length > 0 &&
     longLines.value.length === 0
 );
 
 onMounted(async () => {
+  if (!prefs.loaded) prefs.load();
+  categoriesStore.load();
   if (!isEdit.value) return;
   loading.value = true;
   try {
     const { song } = await api.get(`/songs/${props.id}`);
-    bodyRaw.value = song.bodyRaw ?? '';
+    title.value = song.title ?? '';
+    artist.value = song.artistName ?? '';
+    songKey.value = song.songKey ?? null;
+    categories.value = (song.categories ?? []).map((c) => c.slug);
     status.value = song.status ?? 'published';
     backendId.value = song.id; // numérico, para PUT/DELETE
+    const split = song.sourceFormat === 'native' ? splitNative(song.bodyRaw) : null;
+    if (split) {
+      preserved.value = split.preserved;
+      bodyRaw.value = split.body;
+    } else {
+      // Cantos importados de laCuerda: se edita el texto original; el servidor toma los metadatos del formulario.
+      composeAsNative.value = false;
+      bodyRaw.value = song.bodyRaw ?? '';
+    }
   } catch {
     errorMsg.value = 'No se pudo cargar el canto para editar.';
   } finally {
@@ -90,12 +143,17 @@ async function save() {
   if (!canSave.value) return;
   saving.value = true;
   errorMsg.value = '';
+  const payload = {
+    bodyRaw: documentText.value,
+    title: title.value.trim(),
+    artist: artist.value.trim(),
+    songKey: songKey.value,
+    categories: categories.value,
+    status: status.value,
+  };
   try {
-    if (isEdit.value) {
-      await api.put(`/songs/${backendId.value}`, { bodyRaw: bodyRaw.value, status: status.value });
-    } else {
-      await api.post('/songs', { bodyRaw: bodyRaw.value, status: status.value });
-    }
+    if (isEdit.value) await api.put(`/songs/${backendId.value}`, payload);
+    else await api.post('/songs', payload);
     router.push({ name: 'home' });
   } catch (err) {
     errorMsg.value = err?.details?.length
@@ -149,6 +207,57 @@ async function remove() {
     <p v-if="loading" class="editor__hint">Cargando canto…</p>
 
     <div v-show="tab === 'edit'" class="editor__pane">
+      <div class="editor__fields">
+        <div class="field">
+          <label class="field__label" for="song-title">
+            Título <span class="field__req" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="song-title"
+            v-model="title"
+            class="field__input"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            required
+            aria-required="true"
+            :aria-invalid="touched.title && titleMissing"
+            :aria-describedby="touched.title && titleMissing ? 'song-title-err' : undefined"
+            @blur="touched.title = true"
+          />
+          <p
+            v-if="touched.title && titleMissing"
+            id="song-title-err"
+            class="field__error"
+            role="alert"
+          >
+            El título es obligatorio.
+          </p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="song-artist">Artista</label>
+          <input
+            id="song-artist"
+            v-model="artist"
+            class="field__input"
+            type="text"
+            maxlength="160"
+            autocomplete="off"
+          />
+        </div>
+
+        <div @focusout="touched.key = true">
+          <KeySelector
+            v-model="songKey"
+            :notation="prefs.notation === 'english' ? 'english' : 'latin'"
+            :invalid="touched.key && keyMissing"
+          />
+        </div>
+
+        <CategoryMultiSelect v-model="categories" :options="categoriesStore.categories" />
+      </div>
+
       <textarea
         v-model="bodyRaw"
         class="editor__textarea"
@@ -157,7 +266,7 @@ async function remove() {
         spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
-        aria-label="Contenido del canto (.song)"
+        aria-label="Letra y acordes del canto"
       />
       <div class="editor__meta">
         <span
@@ -336,5 +445,53 @@ async function remove() {
 }
 .editor__spacer {
   flex: 1;
+}
+
+.editor__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.field__label {
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+.field__req {
+  color: var(--color-danger, #b91c1c);
+}
+.field__input {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-base);
+  min-height: 44px;
+}
+.field__input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+.field__input[aria-invalid='true'] {
+  border-color: var(--color-danger, #b91c1c);
+}
+.field__error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger, #b91c1c);
+}
+@media (min-width: 900px) {
+  .editor__fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
 }
 </style>

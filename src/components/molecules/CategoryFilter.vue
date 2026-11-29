@@ -13,9 +13,9 @@ defineEmits(['select']);
     <BaseChip :active="selectedId === null" @click="$emit('select', null)">Todas</BaseChip>
     <BaseChip
       v-for="cat in categories"
-      :key="cat.id"
-      :active="selectedId === cat.id"
-      @click="$emit('select', cat.id)"
+      :key="cat.slug ?? cat.id"
+      :active="selectedId === (cat.slug ?? cat.id)"
+      @click="$emit('select', cat.slug ?? cat.id)"
     >
       {{ cat.name }}
     </BaseChip>

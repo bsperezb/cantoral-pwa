@@ -11,12 +11,23 @@ export function createSongRepository() {
   return {
     async save(id, rawText, extraMeta = {}) {
       const parsed = parseSong(rawText, { fallbackId: id });
+      // Metadatos de la BD (fuente de verdad) por encima de lo parseado del texto.
+      if (extraMeta.metadata) {
+        const { title, artist, key } = extraMeta.metadata;
+        parsed.metadata = {
+          ...parsed.metadata,
+          ...(title ? { title } : {}),
+          artist: artist ?? null,
+          key: key ?? null,
+        };
+      }
       const record = {
         id,
         raw: rawText,
         parsed,
         hash: extraMeta.hash ?? null,
         size: extraMeta.size ?? rawText.length,
+        extra: extraMeta.extra ?? null, // creador, categorías… (se conserva para uso offline)
         downloadedAt: new Date().toISOString(),
       };
       await db.put(STORES.songs, record);

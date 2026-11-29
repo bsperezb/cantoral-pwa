@@ -6,6 +6,7 @@ import { useInstallPrompt } from './composables/useInstallPrompt.js';
 import { useTheme } from './composables/useTheme.js';
 import { usePreferencesStore } from './stores/preferences.store.js';
 import { useAuthStore } from './stores/auth.store.js';
+import { useLogout } from './composables/useLogout.js';
 import BaseIcon from './components/atoms/BaseIcon.vue';
 import AppDrawer from './components/molecules/AppDrawer.vue';
 import LoginModal from './components/organisms/LoginModal.vue';
@@ -14,6 +15,7 @@ const { initAutoDownloadOnInstall } = useOfflineManager();
 const { installable, promptInstall, dismiss: dismissInstall } = useInstallPrompt();
 const prefs = usePreferencesStore();
 const auth = useAuthStore();
+const logout = useLogout();
 const { toggle: toggleTheme } = useTheme();
 
 const drawerOpen = ref(false);
@@ -25,6 +27,12 @@ const themeIsDark = computed(() => {
     t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   );
 });
+
+// Cerrar sesión siempre lleva al Home (también cierra el drawer en móvil).
+async function logoutAndClose() {
+  await logout();
+  closeDrawer();
+}
 
 function closeDrawer() {
   drawerOpen.value = false;
@@ -76,7 +84,7 @@ onMounted(() => {
             type="button"
             class="app-shell__icon-btn"
             aria-label="Cerrar sesión"
-            @click="auth.logout()"
+            @click="logoutAndClose"
           >
             <BaseIcon name="log-out" :size="20" />
           </button>

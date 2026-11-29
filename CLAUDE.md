@@ -19,6 +19,12 @@ Cliente PWA del Cantoral. Contexto global y cómo levantar todo en `../CLAUDE.md
 - **Shell**: `AppDrawer.vue` (drawer en móvil, sidebar ≥900px), tema claro por defecto con toggle (`useTheme.js`, `data-theme` en `<html>`, anti-FOUC en `index.html`). Vistas admin: `/usuarios` (`users:manage`), editor de canto (`songs:create|edit`).
 - `molecules/BottomSheet.vue` es el sheet genérico; `SongPickerSheet` aún duplica su CSS (pendiente refactor).
 
+## Categorías, tono y editor
+- **Categorías = único etiquetado** (`stores/categories.store.js` ↔ `/categories`, caché en IndexedDB). El manifest trae `tags` (nombres, para mostrar) y `categories` (slugs, para filtrar). Pestaña `/categorias`: filtro `?c=slug` para todos; crear/renombrar/eliminar solo con `categories:manage` (eliminar no borra cantos).
+- **Editor** (`SongEditorView`): título* y tono* obligatorios, artista y categorías opcionales; el cuerpo (textarea) es solo letra+acordes. `services/songDocument.js` separa/recompone el frontmatter nativo (conserva capo/author…); los cantos laCuerda se guardan con su texto original y los metadatos del formulario mandan (el servidor y `songRepository.save` los aplican por encima de lo parseado).
+- **Tono**: canónico inglés (`C#m`), selector `KeySelector` (nota + alteración + modo), se muestra según la notación (`services/songKey.js`).
+- Pie del canto: "Creado por …" para todos; historial de ediciones solo con `songs:audit`. Cerrar sesión (`useLogout`) siempre navega al Home.
+
 ## Formato de cantos (parser en cliente)
 `services/parsers/`: `FormatDetector` (`---` → nativo; `====`/`| ARTISTA:` → laCuerda; fallback laCuerda heurístico), `NativeParser`, `LaCuerdaParser` (formato REAL de laCuerda.net, ver `EJEMPLO_LACUERDA.TXT`; secciones en MAYÚSCULAS sin corchetes, `INTRO:` inline, footer legal descartado). El backend tiene su propio parser portado (CommonJS) para indexar; los dos deben coincidir.
 

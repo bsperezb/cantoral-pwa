@@ -21,7 +21,10 @@ const { query, results, searching } = useSearch(
 
 const visibleSongs = computed(() => {
   if (!selectedCategory.value) return results.value;
-  return results.value.filter((s) => (s.tags ?? []).includes(selectedCategory.value));
+  // `categories` (slugs); los catálogos cacheados antes del cambio solo traen `tags`.
+  return results.value.filter((s) =>
+    (s.categories ?? s.tags ?? []).includes(selectedCategory.value)
+  );
 });
 
 onMounted(async () => {

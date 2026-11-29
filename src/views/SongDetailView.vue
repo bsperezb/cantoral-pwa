@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { api } from '../services/apiClient.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import { usePreferencesStore } from '../stores/preferences.store.js';
 import { useAuthStore } from '../stores/auth.store.js';
@@ -82,6 +83,37 @@ onMounted(async () => {
 });
 
 watch(() => props.id, load);
+
+// --- Autoría (visible para todos) e historial de ediciones (solo songs:audit) ---
+const createdBy = computed(() => record.value?.extra?.createdByName || 'Administrador');
+const createdAt = computed(() => record.value?.extra?.createdAt ?? null);
+const canAudit = computed(() => auth.can('songs:audit'));
+const edits = ref([]);
+
+const CHANGE_LABELS = {
+  title: 'Título',
+  artist: 'Artista',
+  songKey: 'Tono',
+  body: 'Letra y acordes',
+  categories: 'Categorías',
+  status: 'Estado',
+  language: 'Idioma',
+};
+const fmtDate = (iso) =>
+  iso ? new Date(iso).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const describeChanges = (changes) => (changes ?? []).map((c) => CHANGE_LABELS[c] ?? c).join(', ');
+
+async function loadHistory() {
+  edits.value = [];
+  const id = record.value?.extra?.backendId;
+  if (!canAudit.value || id == null) return;
+  try {
+    edits.value = (await api.get(`/songs/${id}/history`)).edits ?? [];
+  } catch {
+    /* sin red o sin permiso: el historial es opcional */
+  }
+}
+watch([record, canAudit], loadHistory);
 </script>
 
 <template>
@@ -129,6 +161,23 @@ watch(() => props.id, load);
         />
       </div>
       <SongViewer :song="record.parsed" :transform="transform" />
+
+      <footer class="song-detail__credits">
+        <p class="song-detail__created">
+          Creado por <strong>{{ createdBy }}</strong
+          ><template v-if="createdAt"> · {{ fmtDate(createdAt) }}</template>
+        </p>
+        <details v-if="canAudit" class="song-detail__history">
+          <summary>Historial de ediciones ({{ edits.length }})</summary>
+          <ol v-if="edits.length" class="song-detail__edits">
+            <li v-for="e in edits" :key="e.id">
+              <strong>{{ e.userName }}</strong> · {{ fmtDate(e.createdAt) }}
+              <span class="song-detail__changes">— {{ describeChanges(e.changes) }}</span>
+            </li>
+          </ol>
+          <p v-else class="song-detail__none">Este canto no tiene ediciones registradas.</p>
+        </details>
+      </footer>
     </template>
   </div>
 </template>
@@ -182,5 +231,36 @@ watch(() => props.id, load);
 }
 .song-detail__status--error {
   color: var(--color-danger);
+}
+
+.song-detail__credits {
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.song-detail__created {
+  margin: 0;
+}
+.song-detail__history {
+  margin-top: var(--space-2);
+}
+.song-detail__history summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.song-detail__edits {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+.song-detail__none {
+  margin: var(--space-2) 0 0;
 }
 </style>
