@@ -1,0 +1,27 @@
+# DESARROLLO LOCAL (lo usa el Makefile). Vite con HMR dentro de Docker; el código se monta desde el host.
+# `node_modules` vive en un volumen con nombre (evita choques de plataforma host/contenedor).
+# El navegador llama a la API publicada por cantoral-back en http://localhost:3000 (VITE_API_URL del .env).
+# Producción NO usa este archivo (ver Dockerfile + compose.prod.yml).
+name: cantoral-front
+
+services:
+  app:
+    image: node:20-alpine
+    working_dir: /app
+    # Se salta `predev` (build-icons) a propósito: regeneraría los PNG versionados desde el contenedor.
+    command: ['sh', '-c', 'sh scripts/ensure-deps.sh && exec npx vite --host']
+    ports:
+      - '5173:5173'
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:5173/ >/dev/null || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  node_modules:

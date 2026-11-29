@@ -18,6 +18,16 @@ Vue 3 (`<script setup>`) · Vite · Pinia · Vue Router · IndexedDB (`idb`) · 
 
 ## Desarrollo
 
+Con Docker (recomendado; requiere la API en :3000 → `cd ../cantoral-back && make up`):
+
+```bash
+make up      # Vite con HMR en http://localhost:5173 (crea .env si falta; npm ci solo si cambió el lock)
+make logs    # sigue los logs
+make help    # down, restart, build, lint, test, sh, clean
+```
+
+Sin Docker:
+
 ```bash
 cp .env.example .env   # VITE_API_URL=http://localhost:3000/api/v1
 npm install

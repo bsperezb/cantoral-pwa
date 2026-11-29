@@ -27,7 +27,8 @@ Cliente PWA del Cantoral. Contexto global y cómo levantar todo en `../CLAUDE.md
 
 ## Comandos
 ```bash
-npm run dev       # :5173 (regenera iconos PNG). Requiere el back en :3000
+make up | logs | lint | test | build   # entorno dev en Docker con HMR (`make help`); necesita la API: ../cantoral-back → make up
+npm run dev       # sin Docker: :5173 (regenera iconos PNG). Requiere el back en :3000
 npm run build     # dist/
 npm run preview   # :4173, build real con service worker (validar PWA/offline)
 npm test | npm run lint | npm run format:check     # antes de cada commit

@@ -18,3 +18,4 @@ PLAN.md
 !.env.example
 compose*.yml
 deploy.sh
+Makefile
