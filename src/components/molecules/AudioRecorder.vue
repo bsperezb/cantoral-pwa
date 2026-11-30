@@ -2,7 +2,8 @@
 // Grabadora con el micrófono dentro de la app (MediaRecorder). SOLO aparece en un contexto seguro
 // (HTTPS o localhost): sin eso el navegador no entrega el micrófono. Graba mono a ~32 kbps (el servidor
 // lo recodifica igualmente) y entrega un File al padre, que lo sube al guardar el canto.
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { isMicSupported } from '../../services/micSupport.js';
 import BaseButton from '../atoms/BaseButton.vue';
 import BaseIcon from '../atoms/BaseIcon.vue';
 
@@ -10,19 +11,15 @@ const MAX_SECONDS = 6 * 60; // igual que el backend
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 
 defineProps({ disabled: { type: Boolean, default: false } });
-const emit = defineEmits(['recorded']);
+// `recording-change`: el padre lo usa para no cerrar el sheet a mitad de una grabación sin avisar.
+const emit = defineEmits(['recorded', 'recording-change']);
 
-const supported = computed(
-  () =>
-    typeof window !== 'undefined' &&
-    window.isSecureContext === true &&
-    !!navigator.mediaDevices?.getUserMedia &&
-    typeof MediaRecorder !== 'undefined'
-);
+const supported = computed(() => isMicSupported());
 
 const recording = ref(false);
 const seconds = ref(0);
 const error = ref('');
+watch(recording, (v) => emit('recording-change', v));
 
 let stream = null;
 let recorder = null;
@@ -96,7 +93,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="supported" class="recorder">
     <BaseButton v-if="!recording" variant="secondary" :disabled="disabled" @click="start">
-      <BaseIcon name="play" :size="18" /> Grabar aquí
+      <BaseIcon name="mic" :size="18" /> Grabar aquí
     </BaseButton>
     <BaseButton v-else variant="danger" @click="stop">
       <BaseIcon name="close" :size="18" /> Detener · {{ fmt(seconds) }}

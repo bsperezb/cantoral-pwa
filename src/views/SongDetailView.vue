@@ -1,14 +1,17 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { api, apiUrl } from '../services/apiClient.js';
 import { youtubeWatchUrl } from '../services/youtube.js';
+import { isMicSupported } from '../services/micSupport.js';
+import { canManageSongMedia } from '../services/songPermissions.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import { usePreferencesStore } from '../stores/preferences.store.js';
 import { useAuthStore } from '../stores/auth.store.js';
 import { useTranspose } from '../composables/useTranspose.js';
 import { useChordNotation } from '../composables/useChordNotation.js';
 import SongViewer from '../components/organisms/SongViewer.vue';
+import SongQuickRecordSheet from '../components/organisms/SongQuickRecordSheet.vue';
 import TransposeControl from '../components/organisms/TransposeControl.vue';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
 import BaseButton from '../components/atoms/BaseButton.vue';
@@ -97,6 +100,30 @@ const audioSrc = computed(() =>
   record.value?.extra?.audio?.url ? apiUrl(record.value.extra.audio.url) : ''
 );
 
+// --- Grabación rápida del audio (solo quien puede gestionar el audio de ESTE canto y con micrófono) ---
+const canRecord = computed(
+  () =>
+    isMicSupported() &&
+    record.value?.extra?.backendId != null &&
+    canManageSongMedia(auth, record.value.extra.createdById)
+);
+const recordOpen = ref(false);
+const mediaNotice = ref('');
+let noticeTimer = null;
+
+async function onAudioSaved() {
+  recordOpen.value = false;
+  try {
+    record.value = await songsStore.getSong(props.id); // trae el audio nuevo (updated_at cambió)
+  } catch {
+    /* el audio ya se guardó; si no se puede refrescar, aparecerá al recargar */
+  }
+  mediaNotice.value = 'Audio guardado.';
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (mediaNotice.value = ''), 4000);
+}
+onBeforeUnmount(() => clearTimeout(noticeTimer));
+
 // --- Autoría (visible para todos) e historial de ediciones (solo songs:audit) ---
 const createdBy = computed(() => record.value?.extra?.createdByName || 'Administrador');
 const createdAt = computed(() => record.value?.extra?.createdAt ?? null);
@@ -163,7 +190,7 @@ watch([record, canAudit], loadHistory);
     <p v-else-if="error" class="song-detail__status song-detail__status--error">{{ error }}</p>
 
     <template v-else-if="record">
-      <div v-if="youtubeHref || audioSrc" class="song-detail__reference">
+      <div v-if="youtubeHref || audioSrc || canRecord" class="song-detail__reference">
         <a
           v-if="youtubeHref"
           :href="youtubeHref"
@@ -182,7 +209,21 @@ watch([record, canAudit], loadHistory);
           preload="none"
           aria-label="Audio de referencia del canto"
         />
+        <BaseButton v-if="canRecord" variant="secondary" size="sm" @click="recordOpen = true">
+          <BaseIcon name="mic" :size="16" />
+          Grabar audio
+        </BaseButton>
+        <p v-if="mediaNotice" class="song-detail__notice" role="status">{{ mediaNotice }}</p>
       </div>
+
+      <SongQuickRecordSheet
+        v-if="canRecord"
+        :open="recordOpen"
+        :song-id="record.extra.backendId"
+        :replacing="!!audioSrc"
+        @close="recordOpen = false"
+        @saved="onAudioSaved"
+      />
 
       <div class="song-detail__toolbar">
         <TransposeControl
@@ -328,5 +369,11 @@ watch([record, canAudit], loadHistory);
   flex: 1 1 220px;
   min-width: 0;
   height: 40px;
+}
+.song-detail__notice {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-success);
 }
 </style>

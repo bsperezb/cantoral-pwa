@@ -80,6 +80,7 @@ export const useSongsStore = defineStore('songs', () => {
         extra: {
           backendId: song.id,
           sourceFormat: song.sourceFormat,
+          createdById: song.createdById ?? null,
           createdByName: song.createdByName ?? null,
           createdAt: song.createdAt ?? null,
           youtubeId: song.youtubeId ?? null,

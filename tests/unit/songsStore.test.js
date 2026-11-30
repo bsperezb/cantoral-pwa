@@ -76,6 +76,35 @@ describe('songs.store', () => {
     expect(api.del).toHaveBeenCalledWith('/songs/42');
   });
 
+  it('getSong guarda quién creó el canto y el audio (la grabación rápida decide el permiso con eso)', async () => {
+    api.get.mockResolvedValue({
+      song: {
+        id: 9,
+        title: 'Canto 9',
+        bodyRaw: 'x',
+        updatedAt: 'h1',
+        createdById: 2,
+        audio: { url: '/songs/9/audio?v=a', bytes: 10, seconds: 3 },
+      },
+    });
+    repo.save.mockImplementation(async (_id, _body, opts) => opts);
+
+    const saved = await useSongsStore().getSong('canto-9');
+
+    expect(saved.extra).toMatchObject({
+      backendId: 9,
+      createdById: 2,
+      audio: { url: '/songs/9/audio?v=a', bytes: 10, seconds: 3 },
+    });
+  });
+
+  it('getSong sin createdById en la respuesta lo deja en null (no rompe)', async () => {
+    api.get.mockResolvedValue({ song: { id: 9, title: 'x', bodyRaw: 'x', updatedAt: 'h1' } });
+    repo.save.mockImplementation(async (_id, _body, opts) => opts);
+
+    expect((await useSongsStore().getSong('canto-9')).extra.createdById).toBeNull();
+  });
+
   it('getSong sin red sirve la copia cacheada', async () => {
     api.get.mockRejectedValue(new TypeError('Failed to fetch'));
     repo.get.mockResolvedValue({ id: 'canto-1', cached: true });

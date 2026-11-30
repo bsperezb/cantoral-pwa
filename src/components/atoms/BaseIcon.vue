@@ -35,6 +35,7 @@ const ICONS = {
   'grip-vertical':
     '<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>',
   play: '<polygon points="6 4 20 12 6 20 6 4"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>',
   flame:
     '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 17a4.5 4.5 0 0 0 4-4c0-2-1-3-1-3s.5 2-1 3c0 0 0-1.5-1-3-.5-.75-2-1-2-1S6.5 7 6.5 11s2 5 4.5 5"/>',
   church:
