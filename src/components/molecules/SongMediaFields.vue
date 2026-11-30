@@ -7,6 +7,7 @@ import { apiUrl } from '../../services/apiClient.js';
 import { parseYoutubeId } from '../../services/youtube.js';
 import BaseButton from '../atoms/BaseButton.vue';
 import BaseIcon from '../atoms/BaseIcon.vue';
+import AudioRecorder from './AudioRecorder.vue';
 
 const MAX_BYTES = 6 * 1024 * 1024; // igual que el backend
 
@@ -45,6 +46,13 @@ const savedSrc = computed(() =>
 const fmtSize = (b) =>
   b < 1024 * 1024 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`;
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+// Grabación hecha con el micrófono dentro de la app (solo con HTTPS): llega como File.
+function onRecorded(file) {
+  fileError.value = '';
+  emit('update:pendingFile', file);
+  emit('update:removeExisting', false);
+}
 
 function onPick(e) {
   const file = e.target.files?.[0];
@@ -127,6 +135,7 @@ function onPick(e) {
       </p>
 
       <div class="media__actions">
+        <AudioRecorder :disabled="disabled" @recorded="onRecorded" />
         <BaseButton variant="secondary" :disabled="disabled" @click="captureInput.click()">
           <BaseIcon name="music" :size="18" /> Grabar con el celular
         </BaseButton>
