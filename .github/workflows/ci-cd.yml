@@ -1,0 +1,78 @@
+name: CI/CD
+
+# CI: en cada push a cualquier rama (lint, formato, tests y build).
+# CD: solo en push a `main` y solo si el CI pasa. Se conecta por SSH con una llave EXCLUSIVA de este
+# repo que, en el servidor, solo puede ejecutar el `deploy.sh` del front (`restrict,command=...` en
+# authorized_keys): si la llave se filtrara, solo permitiría relanzar un despliegue de lo que ya está
+# en `main`. También se puede relanzar a mano desde Actions (workflow_dispatch sobre `main`).
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint, tests y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    name: Desplegar en producción
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Nunca dos despliegues a la vez, y uno en curso no se cancela a la mitad.
+    concurrency:
+      group: deploy-cantoral-front
+      cancel-in-progress: false
+    steps:
+      - name: Configurar SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY_PROD }}
+          KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS_PROD }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # El comando que se envía da igual: el servidor ejecuta solo `cd /root/apps/cantoral-front && bash deploy.sh`.
+      # El código de salida es el de deploy.sh (`set -e` + `--wait`): si falla, este paso falla.
+      - name: Desplegar en el servidor
+        env:
+          SSH_TARGET: ${{ vars.SSH_USER_PROD }}@${{ vars.SSH_HOST_PROD }}
+        run: |
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=20 \
+            "$SSH_TARGET" deploy
+
+      - name: Comprobar que el sitio responde
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          curl --fail --silent --show-error --location --retry 6 --retry-delay 5 --retry-all-errors \
+            "$SITE_URL/" --output /dev/null
+          curl --fail --silent --show-error --retry 6 --retry-delay 5 --retry-all-errors \
+            "$SITE_URL/api/v1/health"
+          echo
+          echo "Desplegado ${GITHUB_SHA::7} en $SITE_URL" >> "$GITHUB_STEP_SUMMARY"
