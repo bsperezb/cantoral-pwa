@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import BaseIcon from '../atoms/BaseIcon.vue';
+import SeasonChip from '../atoms/SeasonChip.vue';
 import { TEMPLATES } from '../../services/repertoireTemplates.js';
 
 const props = defineProps({
@@ -52,6 +53,7 @@ const dateLabel = computed(() => {
         <BaseIcon name="music" :size="14" />
         {{ totalSongs }} cantos
       </span>
+      <SeasonChip :season="repertoire.liturgicalSeason" />
     </div>
 
     <div class="rep-card__row">
@@ -124,7 +126,9 @@ const dateLabel = computed(() => {
 }
 .rep-card__stats {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }

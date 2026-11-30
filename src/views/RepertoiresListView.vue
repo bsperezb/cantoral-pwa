@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useRepertoiresStore } from '../stores/repertoires.store.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import RepertoireCard from '../components/molecules/RepertoireCard.vue';
+import RepertoireNotices from '../components/molecules/RepertoireNotices.vue';
 import TemplateCard from '../components/molecules/TemplateCard.vue';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
 import { TEMPLATE_LIST } from '../services/repertoireTemplates.js';
@@ -23,7 +24,28 @@ onMounted(async () => {
 });
 
 const repertoires = computed(() => store.sorted);
-const empty = computed(() => store.loaded && repertoires.value.length === 0);
+// Con un error de carga no se muestra "Aún no hay repertorios": sería engañoso.
+const empty = computed(() => store.loaded && !store.loadError && repertoires.value.length === 0);
+
+// ---- Subir a la cuenta los repertorios de este dispositivo ----
+const importSummary = ref(null);
+const publishedSlugs = computed(
+  () => new Set(songsStore.manifest.filter((s) => s.status === 'published').map((s) => s.id))
+);
+async function doImport() {
+  if (!songsStore.manifest.length) await songsStore.loadManifest();
+  // Sin catálogo se descartarían TODOS los cantos de los repertorios: mejor no subir nada.
+  if (!publishedSlugs.value.size) {
+    importSummary.value = {
+      uploaded: 0,
+      failed: [
+        { name: 'Todos', reason: 'No se pudo cargar el catálogo de cantos; revisa tu conexión' },
+      ],
+    };
+    return;
+  }
+  importSummary.value = await store.importLocal(publishedSlugs.value);
+}
 
 function openCreate() {
   draftName.value = '';
@@ -36,9 +58,14 @@ function cancelCreate() {
 }
 async function confirmCreate() {
   const name = draftName.value.trim() || 'Nuevo repertorio';
-  const rep = await store.create({ name, templateType: draftTemplate.value });
-  creating.value = false;
-  router.push({ name: 'repertoire-edit', params: { id: rep.id } });
+  try {
+    const rep = await store.create({ name, templateType: draftTemplate.value });
+    router.push({ name: 'repertoire-edit', params: { id: rep.id } });
+  } catch {
+    /* el motivo ya queda en store.saveError y se muestra en los avisos */
+  } finally {
+    creating.value = false;
+  }
 }
 
 async function removeRepertoire(rep) {
@@ -69,10 +96,50 @@ function present(rep) {
       </button>
     </header>
 
+    <RepertoireNotices />
+
     <div v-if="store.storageMode === 'session'" class="reps__notice" role="status">
       <BaseIcon name="info" :size="14" />
       <span>
-        Instala la app para conservar tus repertorios. Por ahora viven en esta sesión del navegador.
+        Por ahora tus repertorios viven en esta sesión del navegador. Instala la app o inicia sesión
+        para conservarlos.
+      </span>
+    </div>
+
+    <section
+      v-if="store.showImport"
+      class="reps__import"
+      aria-label="Repertorios de este dispositivo"
+    >
+      <p>
+        Tienes {{ store.localPending }}
+        {{ store.localPending === 1 ? 'repertorio' : 'repertorios' }} en este dispositivo. ¿Quieres
+        guardarlos en tu cuenta?
+      </p>
+      <div class="reps__import-actions">
+        <button type="button" class="reps__cta" :disabled="store.importing" @click="doImport">
+          {{ store.importing ? 'Subiendo…' : 'Subir a mi cuenta' }}
+        </button>
+        <button
+          type="button"
+          class="reps__ghost"
+          :disabled="store.importing"
+          @click="store.dismissImport()"
+        >
+          Ahora no
+        </button>
+      </div>
+    </section>
+
+    <div v-if="importSummary" class="reps__notice" role="status">
+      <BaseIcon name="check" :size="14" />
+      <span>
+        Se subieron {{ importSummary.uploaded }}
+        {{ importSummary.uploaded === 1 ? 'repertorio' : 'repertorios' }} a tu cuenta.
+        <template v-if="importSummary.failed.length">
+          No se pudo subir:
+          {{ importSummary.failed.map((f) => `${f.name} (${f.reason})`).join('; ') }}.
+        </template>
       </span>
     </div>
 
@@ -202,6 +269,42 @@ function present(rep) {
   border-radius: var(--radius-md);
   font-size: var(--font-size-sm);
   font-weight: 500;
+}
+.reps__import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.reps__import p {
+  margin: 0;
+  color: var(--color-text);
+}
+.reps__import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.reps__cta:disabled,
+.reps__ghost:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.reps__ghost {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  min-height: 44px;
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 600;
+  border-radius: var(--radius-md);
+}
+.reps__ghost:hover {
+  background: var(--color-surface-2);
 }
 .reps__loading {
   text-align: center;

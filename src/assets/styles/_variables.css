@@ -16,6 +16,22 @@
   --color-success: #16a34a;
   --color-chord: #4338ca;
 
+  /* Tiempos litúrgicos (OGMR n. 346). `-dot` = punto, `-ink` = texto y borde (contraste >= 4,5:1 sobre
+     --color-surface y --color-bg; lo verifica tests/unit/liturgicalSeasons.test.js). Blanco y dorado
+     llevan borde de la tinta para verse sobre fondo claro. */
+  --season-adviento-dot: #4b3b8f;
+  --season-adviento-ink: #4b3b8f;
+  --season-navidad-dot: #ffffff;
+  --season-navidad-ink: #8a6d1f;
+  --season-ordinario-dot: #2e7d32;
+  --season-ordinario-ink: #2e7d32;
+  --season-cuaresma-dot: #6a1b6a;
+  --season-cuaresma-ink: #6a1b6a;
+  --season-semana-santa-dot: #b3261e;
+  --season-semana-santa-ink: #b3261e;
+  --season-pascua-dot: #e6c35c;
+  --season-pascua-ink: #80650a;
+
   /* Spacing scale (fluid) */
   --space-1: clamp(0.25rem, 0.5vw, 0.375rem);
   --space-2: clamp(0.5rem, 1vw, 0.625rem);
@@ -81,6 +97,19 @@
   --color-primary-contrast: #0b1220;
   --color-accent: #2dd4bf;
   --color-chord: #a5b4fc;
+
+  --season-adviento-dot: #a99be6;
+  --season-adviento-ink: #a99be6;
+  --season-navidad-dot: #f8fafc;
+  --season-navidad-ink: #e2e8f0;
+  --season-ordinario-dot: #81c784;
+  --season-ordinario-ink: #81c784;
+  --season-cuaresma-dot: #d59ad5;
+  --season-cuaresma-ink: #d59ad5;
+  --season-semana-santa-dot: #f2a19b;
+  --season-semana-santa-ink: #f2a19b;
+  --season-pascua-dot: #e6c35c;
+  --season-pascua-ink: #e6c35c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -98,5 +127,18 @@
     --color-primary-contrast: #0b1220;
     --color-accent: #2dd4bf;
     --color-chord: #a5b4fc;
+
+    --season-adviento-dot: #a99be6;
+    --season-adviento-ink: #a99be6;
+    --season-navidad-dot: #f8fafc;
+    --season-navidad-ink: #e2e8f0;
+    --season-ordinario-dot: #81c784;
+    --season-ordinario-ink: #81c784;
+    --season-cuaresma-dot: #d59ad5;
+    --season-cuaresma-ink: #d59ad5;
+    --season-semana-santa-dot: #f2a19b;
+    --season-semana-santa-ink: #f2a19b;
+    --season-pascua-dot: #e6c35c;
+    --season-pascua-ink: #e6c35c;
   }
 }

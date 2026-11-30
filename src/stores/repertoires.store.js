@@ -1,124 +1,373 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
-import { loadAll, saveOne, deleteOne, getStorageMode } from '../services/repertoireStorage.js';
-import { getTemplate } from '../services/repertoireTemplates.js';
+import { computed, ref, watch } from 'vue';
+import * as local from '../services/repertoireStorage.js';
+import * as remote from '../services/repertoireRemote.js';
+import { ApiError } from '../services/apiClient.js';
+import { getTemplate, TEMPLATES } from '../services/repertoireTemplates.js';
+import { newId, isUuid } from '../services/uuid.js';
+import { useAuthStore } from './auth.store.js';
 
-const newId = () =>
-  globalThis.crypto?.randomUUID?.() ??
-  `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const MSG_CONFLICT = 'Otra persona modificó este repertorio; se cargó la versión más reciente.';
+const MSG_FAILED = 'No se pudo guardar.';
+const MSG_RESTORED = 'Se restauró la última versión guardada.';
+const MSG_LOAD = 'No se pudieron cargar tus repertorios. Revisa tu conexión.';
+const DISMISS_KEY = 'cantoral.importDismissed';
 
 const now = () => Date.now();
+/** Copia sin proxies reactivos: IndexedDB no puede clonar un Proxy de Vue. */
+const plain = (v) => JSON.parse(JSON.stringify(v));
 
-const buildMoment = (title) => ({
-  id: newId(),
-  title,
-  songIds: [],
-});
+const buildMoment = (title) => ({ id: newId(), title, songIds: [] });
+
+function readDismissed() {
+  try {
+    return sessionStorage.getItem(DISMISS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Prepara un repertorio LOCAL para subirlo: el servidor exige UUID válidos (los ids de HTTP-por-IP antiguos
+ * pueden no serlo), solo cantos publicados que existan en el catálogo, y respeta sus límites.
+ */
+function sanitizeLocal(l, publishedSlugs) {
+  return {
+    id: isUuid(l.id) ? l.id : newId(),
+    name: String(l.name || 'Repertorio').slice(0, 120),
+    templateType: TEMPLATES[l.templateType] ? l.templateType : 'blank',
+    liturgicalSeason: null,
+    moments: (l.moments ?? []).slice(0, 30).map((m) => ({
+      id: isUuid(m.id) ? m.id : newId(),
+      title: String(m.title || 'Momento').slice(0, 80),
+      songIds: (m.songIds ?? []).filter((s) => publishedSlugs.has(s)).slice(0, 50),
+    })),
+  };
+}
 
 export const useRepertoiresStore = defineStore('repertoires', () => {
+  const auth = useAuthStore();
+
   const items = ref([]);
   const loaded = ref(false);
-  const storageMode = ref(getStorageMode());
+  const offline = ref(false); // true = lo que se ve viene de la copia local y no se puede editar
+  const loadError = ref('');
+  const saveError = ref('');
+  const localPending = ref(0); // repertorios que siguen en ESTE dispositivo (candidatos a subir)
+  const importing = ref(false);
+  const importDismissed = ref(readDismissed());
+  // Guardados remotos por repertorio (id → { current, waiting }); ver `persistRemote`.
+  const saves = new Map();
 
+  const inAccount = computed(() => auth.isAuthenticated);
+  const storageMode = computed(() => (inAccount.value ? 'account' : local.getStorageMode()));
+  const showImport = computed(
+    () => inAccount.value && localPending.value > 0 && !importDismissed.value
+  );
   const sorted = computed(() => [...items.value].sort((a, b) => b.updatedAt - a.updatedAt));
-
-  async function load() {
-    items.value = await loadAll();
-    loaded.value = true;
-  }
 
   function getById(id) {
     return items.value.find((r) => r.id === id);
   }
+  const touch = (rep) => {
+    rep.updatedAt = now();
+  };
+  const cacheNow = () => {
+    if (inAccount.value && auth.user) remote.cacheItems(auth.user.id, items.value);
+  };
 
-  async function create({ name, templateType }) {
+  function replaceItem(rep) {
+    const i = items.value.findIndex((r) => r.id === rep.id);
+    if (i >= 0) items.value[i] = rep;
+    else items.value.push(rep);
+  }
+
+  /** Texto para el usuario según el error (sin red, validación del servidor o genérico). */
+  function messageFor(err) {
+    if (remote.isNetworkError(err)) return remote.OFFLINE_MESSAGE;
+    if (err instanceof ApiError) {
+      if (Array.isArray(err.details) && err.details.length) {
+        return err.details.map((d) => d.message).join(' ');
+      }
+      return err.message || MSG_FAILED;
+    }
+    return MSG_FAILED;
+  }
+
+  // ---- Carga ----
+
+  async function refreshLocalPending() {
+    if (!auth.isAuthenticated) {
+      localPending.value = 0;
+      return;
+    }
+    try {
+      localPending.value = (await local.loadAll()).length;
+    } catch {
+      localPending.value = 0;
+    }
+  }
+
+  /**
+   * Carga los repertorios: de la cuenta si hay sesión, del dispositivo si no. Espera primero a conocer la
+   * sesión (si no, un deep link a /repertorios/:id/editar cargaría los locales y redirigiría antes de tiempo).
+   */
+  async function load() {
+    await auth.ensureLoaded();
+    loadError.value = '';
+    try {
+      if (auth.isAuthenticated) {
+        const res = await remote.loadAll(auth.user.id);
+        items.value = res.items;
+        offline.value = res.offline;
+      } else {
+        items.value = await local.loadAll();
+        offline.value = false;
+      }
+    } catch (err) {
+      items.value = [];
+      loadError.value = MSG_LOAD;
+      offline.value = remote.isNetworkError(err);
+    } finally {
+      loaded.value = true;
+    }
+    await refreshLocalPending();
+  }
+
+  // Al iniciar o cerrar sesión (o cambiar de usuario) se vacía y se vuelve a cargar; al salir de una cuenta se
+  // borra su copia sin conexión (privacidad en equipos compartidos).
+  watch(
+    () => auth.user?.id,
+    async (id, prev) => {
+      if (id === prev) return;
+      if (prev != null) remote.clearCache(prev);
+      // Primera resolución de la sesión al abrir la app: `load()` ya la espera, no hay nada que recargar.
+      if (!loaded.value && prev == null) return;
+      items.value = [];
+      loaded.value = false;
+      saves.clear();
+      saveError.value = '';
+      await load();
+    }
+  );
+
+  // Al volver la red, si lo que se ve es la copia local, se recarga de la cuenta.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      if (inAccount.value && loaded.value && offline.value) load();
+    });
+  }
+
+  // ---- Guardado ----
+
+  /** Antes de TOCAR nada: sin conexión, una cuenta es de solo lectura. */
+  function guardWrite() {
+    if (inAccount.value && (offline.value || remote.isOffline())) {
+      saveError.value = remote.OFFLINE_MESSAGE;
+      return false;
+    }
+    saveError.value = '';
+    return true;
+  }
+
+  async function reloadSilently() {
+    if (!auth.user) return;
+    try {
+      const res = await remote.loadAll(auth.user.id);
+      items.value = res.items;
+      offline.value = res.offline;
+    } catch (err) {
+      if (remote.isNetworkError(err)) offline.value = true;
+    }
+  }
+
+  /** Un guardado falló: se vuelve al último estado CONFIRMADO por el servidor y se avisa. */
+  async function recover(err) {
+    if (err instanceof ApiError && err.status === 409 && err.details?.current) {
+      replaceItem(remote.fromApi(err.details.current));
+      cacheNow();
+      saveError.value = MSG_CONFLICT;
+      return;
+    }
+    if (remote.isNetworkError(err)) offline.value = true;
+    await reloadSilently();
+    const base = messageFor(err);
+    saveError.value = base === remote.OFFLINE_MESSAGE ? base : `${base} ${MSG_RESTORED}`;
+  }
+
+  // Cada mutación guarda el repertorio ENTERO. Con control de versión, dos guardados a la vez se pisarían
+  // (409 contra uno mismo), así que por repertorio: uno en vuelo y, como mucho, UNO en espera. Una mutación que
+  // llega con otro en espera se apoya en él (lee el estado más reciente cuando arranca), de modo que una
+  // ráfaga de clics hace pocas peticiones y siempre con la `version` de la respuesta anterior.
+  function persistRemote(id) {
+    let s = saves.get(id);
+    if (!s) {
+      s = { current: Promise.resolve(), waiting: null };
+      saves.set(id, s);
+    }
+    if (s.waiting) return s.waiting;
+
+    const task = async () => {
+      s.waiting = null; // arranca ya: lo que llegue desde ahora encola otro guardado
+      const rep = getById(id);
+      if (!rep) return true; // se borró mientras tanto
+      try {
+        const saved = await remote.saveOne(plain(rep));
+        rep.version = saved.version;
+        rep.updatedAt = saved.updatedAt;
+        cacheNow();
+        return true;
+      } catch (err) {
+        await recover(err);
+        return false;
+      }
+    };
+    const p = s.current.then(task); // `task` captura todo: nunca rechaza
+    s.waiting = p;
+    s.current = p;
+    p.finally(() => {
+      if (s.current === p) saves.delete(id);
+    });
+    return p;
+  }
+
+  async function persist(rep) {
+    if (!inAccount.value) {
+      await local.saveOne(plain(rep));
+      return true;
+    }
+    return persistRemote(rep.id);
+  }
+
+  // ---- Operaciones (misma interfaz de siempre) ----
+
+  async function create({ name, templateType, liturgicalSeason = null }) {
+    if (!guardWrite()) throw new Error(saveError.value);
     const template = getTemplate(templateType);
     const ts = now();
-    const rep = {
+    items.value.push({
       id: newId(),
       name: name?.trim() || 'Nuevo repertorio',
       templateType: template.id,
+      liturgicalSeason,
       moments: template.moments.map(buildMoment),
       createdAt: ts,
       updatedAt: ts,
-    };
-    items.value.push(rep);
-    await saveOne(rep);
+    });
+    const rep = items.value[items.value.length - 1]; // el proxy reactivo, no el objeto crudo
+    if (inAccount.value) {
+      try {
+        const saved = await remote.saveOne(plain(rep));
+        Object.assign(rep, saved);
+        cacheNow();
+      } catch (err) {
+        items.value = items.value.filter((r) => r.id !== rep.id);
+        saveError.value = messageFor(err);
+        throw err;
+      }
+    } else {
+      await local.saveOne(plain(rep));
+    }
     return rep;
   }
 
   async function update(id, patch) {
+    if (!guardWrite()) return null;
     const rep = getById(id);
     if (!rep) return null;
-    Object.assign(rep, patch, { updatedAt: now() });
-    await saveOne(rep);
+    Object.assign(rep, patch);
+    touch(rep);
+    await persist(rep);
     return rep;
   }
 
   async function remove(id) {
+    if (!guardWrite()) return;
+    const before = items.value;
     items.value = items.value.filter((r) => r.id !== id);
-    await deleteOne(id);
+    if (!inAccount.value) {
+      await local.deleteOne(id);
+      return;
+    }
+    try {
+      await remote.deleteOne(id);
+      cacheNow();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        cacheNow(); // ya no existía en el servidor: queda borrado igualmente
+        return;
+      }
+      items.value = before;
+      saveError.value = messageFor(err);
+    }
   }
 
   async function addMoment(repId, title = 'Momento') {
+    if (!guardWrite()) return null;
     const rep = getById(repId);
     if (!rep) return null;
     const moment = buildMoment(title);
     rep.moments.push(moment);
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
     return moment;
   }
 
   async function updateMoment(repId, momentId, patch) {
+    if (!guardWrite()) return null;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return null;
     Object.assign(moment, patch);
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
     return moment;
   }
 
   async function removeMoment(repId, momentId) {
+    if (!guardWrite()) return;
     const rep = getById(repId);
     if (!rep) return;
     rep.moments = rep.moments.filter((m) => m.id !== momentId);
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
   }
 
   async function moveMoment(repId, momentId, direction) {
+    if (!guardWrite()) return;
     const rep = getById(repId);
     if (!rep) return;
     const i = rep.moments.findIndex((m) => m.id === momentId);
     const j = i + direction;
     if (i < 0 || j < 0 || j >= rep.moments.length) return;
     [rep.moments[i], rep.moments[j]] = [rep.moments[j], rep.moments[i]];
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
   }
 
   async function addSongToMoment(repId, momentId, songId) {
+    if (!guardWrite()) return;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return;
     if (moment.songIds.includes(songId)) return;
     moment.songIds.push(songId);
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
   }
 
   async function removeSongFromMoment(repId, momentId, songId) {
+    if (!guardWrite()) return;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return;
     moment.songIds = moment.songIds.filter((id) => id !== songId);
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
   }
 
   async function moveSongInMoment(repId, momentId, songId, direction) {
+    if (!guardWrite()) return;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return;
@@ -126,15 +375,63 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
     const j = i + direction;
     if (i < 0 || j < 0 || j >= moment.songIds.length) return;
     [moment.songIds[i], moment.songIds[j]] = [moment.songIds[j], moment.songIds[i]];
-    rep.updatedAt = now();
-    await saveOne(rep);
+    touch(rep);
+    await persist(rep);
+  }
+
+  // ---- Importar los repertorios de este dispositivo a la cuenta ----
+
+  function dismissImport() {
+    importDismissed.value = true;
+    try {
+      sessionStorage.setItem(DISMISS_KEY, '1');
+    } catch {
+      /* sin sessionStorage: se recuerda solo en memoria */
+    }
+  }
+
+  /**
+   * Sube a la cuenta los repertorios locales, uno a uno. Un 409 (ya estaba subido) cuenta como subido. Lo
+   * subido se borra del dispositivo; lo que falle se conserva y se informa. Devuelve el resumen.
+   * @param {Set<string>} publishedSlugs slugs de los cantos publicados del catálogo
+   */
+  async function importLocal(publishedSlugs) {
+    importing.value = true;
+    const summary = { uploaded: 0, failed: [] };
+    try {
+      for (const l of await local.loadAll()) {
+        try {
+          await remote.saveOne(sanitizeLocal(l, publishedSlugs));
+          summary.uploaded += 1;
+          await local.deleteOne(l.id);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) {
+            summary.uploaded += 1;
+            await local.deleteOne(l.id);
+          } else {
+            summary.failed.push({ name: l.name, reason: messageFor(err) });
+          }
+        }
+      }
+    } finally {
+      importing.value = false;
+    }
+    await load(); // refresca la lista de la cuenta y el contador de pendientes
+    return summary;
   }
 
   return {
     items,
     sorted,
     loaded,
+    offline,
+    loadError,
+    saveError,
+    inAccount,
     storageMode,
+    localPending,
+    showImport,
+    importing,
     load,
     getById,
     create,
@@ -147,5 +444,10 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
     addSongToMoment,
     removeSongFromMoment,
     moveSongInMoment,
+    importLocal,
+    dismissImport,
+    dismissError: () => {
+      saveError.value = '';
+    },
   };
 });

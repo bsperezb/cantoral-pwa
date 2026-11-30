@@ -5,8 +5,11 @@ import { useRepertoiresStore } from '../stores/repertoires.store.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import { useCategoriesStore } from '../stores/categories.store.js';
 import { TEMPLATES } from '../services/repertoireTemplates.js';
+import { LITURGICAL_SEASONS } from '../services/liturgicalSeasons.js';
 import MomentBlock from '../components/organisms/MomentBlock.vue';
 import SongPickerSheet from '../components/molecules/SongPickerSheet.vue';
+import RepertoireNotices from '../components/molecules/RepertoireNotices.vue';
+import SeasonChip from '../components/atoms/SeasonChip.vue';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
 
 const route = useRoute();
@@ -35,6 +38,13 @@ const template = computed(() =>
   rep.value ? (TEMPLATES[rep.value.templateType] ?? TEMPLATES.blank) : null
 );
 const songsById = computed(() => songsStore.byId);
+// Con sesión el catálogo trae borradores ajenos; el servidor solo acepta cantos publicados.
+const pickableSongs = computed(() => songsStore.manifest.filter((s) => s.status === 'published'));
+
+// Tiempo litúrgico: opcional y de una lista (sin texto libre). '' = sin tiempo.
+function setSeason(e) {
+  store.update(rep.value.id, { liturgicalSeason: e.target.value || null });
+}
 const excludedForPicker = computed(() => {
   if (!pickerMomentId.value || !rep.value) return [];
   const m = rep.value.moments.find((x) => x.id === pickerMomentId.value);
@@ -117,7 +127,17 @@ const totalSongs = computed(
           </span>
           ·
           {{ rep.moments.length }} momentos · {{ totalSongs }} cantos
+          <SeasonChip :season="rep.liturgicalSeason" />
         </p>
+        <label class="editor__season">
+          <span>Tiempo litúrgico</span>
+          <select :value="rep.liturgicalSeason ?? ''" @change="setSeason">
+            <option value="">Sin tiempo litúrgico</option>
+            <option v-for="s in LITURGICAL_SEASONS" :key="s.slug" :value="s.slug">
+              {{ s.name }}
+            </option>
+          </select>
+        </label>
       </div>
       <button
         type="button"
@@ -128,6 +148,8 @@ const totalSongs = computed(
         Presentar
       </button>
     </header>
+
+    <RepertoireNotices />
 
     <div class="editor__moments">
       <MomentBlock
@@ -154,7 +176,7 @@ const totalSongs = computed(
 
     <SongPickerSheet
       :open="pickerOpen"
-      :songs="songsStore.manifest"
+      :songs="pickableSongs"
       :categories="categoriesStore.categories"
       :excluded-ids="excludedForPicker"
       title="Añadir canto al momento"
@@ -267,6 +289,29 @@ const totalSongs = computed(
 }
 .editor__present:hover {
   background: var(--color-primary-hover);
+}
+.editor__season {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.editor__season select {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  max-width: 100%;
+}
+.editor__season select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 .editor__moments {
   display: flex;
