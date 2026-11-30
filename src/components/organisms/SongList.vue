@@ -6,13 +6,17 @@ import BaseIcon from '../atoms/BaseIcon.vue';
 defineProps({
   songs: { type: Array, default: () => [] },
   downloadedIds: { type: Object, default: () => new Set() },
+  linkQuery: { type: Object, default: undefined }, // p. ej. { cat } para volver a la categoría
 });
 </script>
 
 <template>
   <ul v-if="songs.length > 0" class="song-list">
     <li v-for="song in songs" :key="song.id" class="song-list__item">
-      <RouterLink :to="{ name: 'song-detail', params: { id: song.id } }" class="song-list__link">
+      <RouterLink
+        :to="{ name: 'song-detail', params: { id: song.id }, query: linkQuery }"
+        class="song-list__link"
+      >
         <div class="song-list__icon" aria-hidden="true">
           <BaseIcon name="music" :size="20" />
         </div>

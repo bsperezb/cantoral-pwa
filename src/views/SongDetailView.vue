@@ -42,9 +42,13 @@ const backTarget = computed(() => {
       query: route.query.moment != null ? { moment: route.query.moment } : undefined,
     };
   }
+  if (route.query.cat) return { name: 'category-songs', params: { slug: route.query.cat } };
   return { name: 'home' };
 });
-const backLabel = computed(() => (route.query.rep ? 'Volver al repertorio' : 'Volver'));
+const backLabel = computed(() => {
+  if (route.query.rep) return 'Volver al repertorio';
+  return route.query.cat ? 'Volver a la categoría' : 'Volver';
+});
 
 const record = ref(null);
 const loading = ref(true);

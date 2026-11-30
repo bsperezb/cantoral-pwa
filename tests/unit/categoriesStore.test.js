@@ -28,13 +28,38 @@ describe('categories.store', () => {
     idb.store.clear();
   });
 
-  it('load trae las categorías de la API y las cachea', async () => {
+  it('load trae las categorías visibles de la API y las cachea', async () => {
     api.get.mockResolvedValue({ categories: LIST });
     const s = useCategoriesStore();
     await s.load();
     expect(api.get).toHaveBeenCalledWith('/categories');
     expect(s.categories).toEqual(LIST);
     expect(idb.store.get('cachedCategories')).toEqual(LIST);
+  });
+
+  it('load(true) pide TODAS (?scope=all) y usa una caché aparte', async () => {
+    api.get.mockResolvedValue({ categories: LIST });
+    const s = useCategoriesStore();
+    await s.load(true);
+    expect(api.get).toHaveBeenCalledWith('/categories?scope=all');
+    expect(idb.store.get('cachedCategoriesAll')).toEqual(LIST);
+    expect(idb.store.has('cachedCategories')).toBe(false);
+  });
+
+  it('setVisible hace PATCH y recarga con el mismo alcance', async () => {
+    api.get.mockResolvedValue({ categories: LIST });
+    const s = useCategoriesStore();
+    await s.load(true);
+    await s.setVisible(2, true);
+    expect(api.patch).toHaveBeenCalledWith('/categories/2', { isVisible: true });
+    expect(api.get).toHaveBeenLastCalledWith('/categories?scope=all');
+  });
+
+  it('create envía isVisible=false por defecto (nacen ocultas)', async () => {
+    api.get.mockResolvedValue({ categories: LIST });
+    const s = useCategoriesStore();
+    await s.create('Pascua');
+    expect(api.post).toHaveBeenCalledWith('/categories', { name: 'Pascua', isVisible: false });
   });
 
   it('sin red usa la copia cacheada', async () => {
@@ -58,7 +83,7 @@ describe('categories.store', () => {
     api.get.mockResolvedValue({ categories: LIST });
     const s = useCategoriesStore();
     await s.create('Pascua');
-    expect(api.post).toHaveBeenCalledWith('/categories', { name: 'Pascua' });
+    expect(api.post).toHaveBeenCalledWith('/categories', { name: 'Pascua', isVisible: false });
     await s.rename(2, 'Comunión eucarística');
     expect(api.patch).toHaveBeenCalledWith('/categories/2', { name: 'Comunión eucarística' });
     await s.remove(1);

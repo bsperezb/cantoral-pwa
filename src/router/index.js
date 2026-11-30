@@ -33,6 +33,12 @@ const routes = [
     component: () => import('../views/CategoriesView.vue'),
   },
   {
+    path: '/categorias/:slug',
+    name: 'category-songs',
+    component: () => import('../views/CategorySongsView.vue'),
+    props: true,
+  },
+  {
     path: '/offline',
     name: 'offline-manager',
     component: () => import('../views/OfflineManagerView.vue'),

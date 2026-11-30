@@ -112,7 +112,7 @@ const canSave = computed(
 
 onMounted(async () => {
   if (!prefs.loaded) prefs.load();
-  categoriesStore.load();
+  categoriesStore.load(true); // todas, incluidas las ocultas
   if (!isEdit.value) return;
   loading.value = true;
   try {
