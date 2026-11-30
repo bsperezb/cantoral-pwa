@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useRepertoiresStore } from '../stores/repertoires.store.js';
 import { useSongsStore } from '../stores/songs.store.js';
+import { useCategoriesStore } from '../stores/categories.store.js';
 import { TEMPLATES } from '../services/repertoireTemplates.js';
 import MomentBlock from '../components/organisms/MomentBlock.vue';
 import SongPickerSheet from '../components/molecules/SongPickerSheet.vue';
@@ -12,6 +13,7 @@ const route = useRoute();
 const router = useRouter();
 const store = useRepertoiresStore();
 const songsStore = useSongsStore();
+const categoriesStore = useCategoriesStore();
 
 const id = computed(() => route.params.id);
 const rep = computed(() => store.getById(id.value));
@@ -24,6 +26,8 @@ const pickerMomentId = ref(null);
 onMounted(async () => {
   if (!store.loaded) await store.load();
   if (!songsStore.manifest.length) await songsStore.loadManifest();
+  // Las categorías alimentan el filtro del buscador de cantos; sin red usa su caché de IndexedDB.
+  if (!categoriesStore.categories.length) categoriesStore.load();
   if (!rep.value) router.replace({ name: 'repertoires' });
 });
 
@@ -151,6 +155,7 @@ const totalSongs = computed(
     <SongPickerSheet
       :open="pickerOpen"
       :songs="songsStore.manifest"
+      :categories="categoriesStore.categories"
       :excluded-ids="excludedForPicker"
       title="Añadir canto al momento"
       @close="pickerOpen = false"

@@ -2,6 +2,7 @@
 // Autocompletar de selección múltiple para categorías. v-model = lista de slugs.
 // Patrón combobox/listbox (ARIA 1.2): ↑/↓ navegan, Enter agrega, Esc cierra, Backspace quita la última.
 import { ref, computed } from 'vue';
+import { normalize } from '../../services/text.js';
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -17,15 +18,13 @@ const open = ref(false);
 const active = ref(0);
 const input = ref(null);
 
-const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 const selected = computed(() =>
   props.modelValue.map((slug) => props.options.find((o) => o.slug === slug) ?? { slug, name: slug })
 );
 const suggestions = computed(() => {
-  const q = fold(query.value.trim());
+  const q = normalize(query.value.trim());
   return props.options.filter(
-    (o) => !props.modelValue.includes(o.slug) && (!q || fold(o.name).includes(q))
+    (o) => !props.modelValue.includes(o.slug) && (!q || normalize(o.name).includes(q))
   );
 });
 
@@ -56,6 +55,8 @@ function onKey(e) {
       e.preventDefault();
     }
   } else if (e.key === 'Escape') {
+    // Con la lista visible, Escape solo la cierra: no debe llegar al sheet que contiene el campo.
+    if (open.value && suggestions.value.length) e.stopPropagation();
     open.value = false;
   } else if (e.key === 'Backspace' && !query.value && props.modelValue.length) {
     remove(props.modelValue[props.modelValue.length - 1]);

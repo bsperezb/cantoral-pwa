@@ -1,12 +1,5 @@
 import { computed, ref, watch } from 'vue';
-
-function normalize(str) {
-  return (str ?? '')
-    .toString()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
+import { normalize } from '../services/text.js';
 
 // La búsqueda remota (FTS por letra) sólo aporta con términos con algo de cuerpo;
 // por debajo de esto el filtro local sobre el manifest es suficiente y gratis.
