@@ -27,15 +27,25 @@ function refreshOnce() {
   return refreshing;
 }
 
+/** URL absoluta de un recurso de la API (p. ej. el audio de un canto para un <audio src>). */
+export const apiUrl = (path) => `${BASE_URL}${path}`;
+
 async function request(path, { method = 'GET', body, headers } = {}, retry = false) {
+  // Un Blob/File se envía crudo (audio); cualquier otro cuerpo, como JSON.
+  const isBinary = typeof Blob !== 'undefined' && body instanceof Blob;
+  const contentType = isBinary
+    ? body.type || 'application/octet-stream'
+    : body !== undefined
+      ? 'application/json'
+      : undefined;
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
     credentials: 'include',
     headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(contentType ? { 'Content-Type': contentType } : {}),
       ...headers,
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isBinary ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
 
   // Access token expirado: intenta refrescar una sola vez y reintenta.
@@ -65,4 +75,6 @@ export const api = {
   put: (path, body) => request(path, { method: 'PUT', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   del: (path) => request(path, { method: 'DELETE' }),
+  /** Sube un archivo (Blob/File) como cuerpo binario crudo. */
+  upload: (path, blob) => request(path, { method: 'PUT', body: blob }),
 };

@@ -1,9 +1,10 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { parseSong } from '../services/parsers/index.js';
 import { api } from '../services/apiClient.js';
 import { splitNative, composeNative } from '../services/songDocument.js';
+import { parseYoutubeId, youtubeWatchUrl } from '../services/youtube.js';
 import { useAuthStore } from '../stores/auth.store.js';
 import { useCategoriesStore } from '../stores/categories.store.js';
 import { usePreferencesStore } from '../stores/preferences.store.js';
@@ -12,12 +13,14 @@ import BaseButton from '../components/atoms/BaseButton.vue';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
 import KeySelector from '../components/molecules/KeySelector.vue';
 import CategoryMultiSelect from '../components/molecules/CategoryMultiSelect.vue';
+import SongMediaFields from '../components/molecules/SongMediaFields.vue';
 
 const props = defineProps({
   id: { type: String, default: null },
 });
 
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 const categoriesStore = useCategoriesStore();
 const prefs = usePreferencesStore();
@@ -43,6 +46,13 @@ const status = ref('published');
 const preserved = ref([]);
 const composeAsNative = ref(true);
 
+// Referencia: enlace de YouTube y audio (el archivo se sube al guardar; el servidor lo recodifica).
+const youtubeUrl = ref('');
+const pendingAudio = ref(null); // File elegido, aún sin subir
+const existingAudio = ref(null); // { url, bytes, seconds } ya guardado
+const removeAudio = ref(false);
+const uploading = ref(false);
+
 const backendId = ref(null); // id numérico del backend (PUT/DELETE lo requieren)
 const tab = ref('edit'); // 'edit' | 'preview'
 const loading = ref(false);
@@ -55,6 +65,9 @@ const canDelete = computed(() => isEdit.value && auth.can('songs:delete'));
 
 const titleMissing = computed(() => !title.value.trim());
 const keyMissing = computed(() => !songKey.value);
+const youtubeInvalid = computed(
+  () => youtubeUrl.value.trim() !== '' && parseYoutubeId(youtubeUrl.value) === null
+);
 
 // Texto final que se guarda: nativo (frontmatter + cuerpo) o, en cantos laCuerda, el texto tal cual.
 const documentText = computed(() =>
@@ -106,6 +119,7 @@ const canSave = computed(
     (!isEdit.value || backendId.value != null) &&
     !titleMissing.value &&
     !keyMissing.value &&
+    !youtubeInvalid.value &&
     bodyRaw.value.trim().length > 0 &&
     longLines.value.length === 0
 );
@@ -113,6 +127,9 @@ const canSave = computed(
 onMounted(async () => {
   if (!prefs.loaded) prefs.load();
   categoriesStore.load(true); // todas, incluidas las ocultas
+  if (route.query.audioError) {
+    errorMsg.value = `El canto se guardó, pero el audio no se pudo subir: ${route.query.audioError}. Vuelve a elegirlo y guarda de nuevo.`;
+  }
   if (!isEdit.value) return;
   loading.value = true;
   try {
@@ -121,6 +138,8 @@ onMounted(async () => {
     artist.value = song.artistName ?? '';
     songKey.value = song.songKey ?? null;
     categories.value = (song.categories ?? []).map((c) => c.slug);
+    youtubeUrl.value = song.youtubeId ? youtubeWatchUrl(song.youtubeId) : '';
+    existingAudio.value = song.audio ?? null;
     status.value = song.status ?? 'published';
     backendId.value = song.id; // numérico, para PUT/DELETE
     const split = song.sourceFormat === 'native' ? splitNative(song.bodyRaw) : null;
@@ -150,18 +169,49 @@ async function save() {
     songKey: songKey.value,
     categories: categories.value,
     status: status.value,
+    youtubeUrl: youtubeUrl.value.trim(), // '' quita el enlace
   };
+
+  let saved;
   try {
-    if (isEdit.value) await api.put(`/songs/${backendId.value}`, payload);
-    else await api.post('/songs', payload);
-    router.push({ name: 'home' });
+    saved = isEdit.value
+      ? await api.put(`/songs/${backendId.value}`, payload)
+      : await api.post('/songs', payload);
   } catch (err) {
     errorMsg.value = err?.details?.length
       ? err.details.map((d) => d.message).join(' · ')
       : (err?.message ?? 'No se pudo guardar el canto.');
-  } finally {
     saving.value = false;
+    return;
   }
+
+  // El canto ya está guardado; ahora el audio (subir/reemplazar o quitar).
+  const song = saved?.song;
+  const songId = song?.id ?? backendId.value;
+  try {
+    if (pendingAudio.value) {
+      uploading.value = true;
+      await api.upload(`/songs/${songId}/audio`, pendingAudio.value);
+    } else if (removeAudio.value && existingAudio.value) {
+      await api.del(`/songs/${songId}/audio`);
+    }
+  } catch (err) {
+    const reason = err?.message ?? 'error desconocido';
+    if (isEdit.value) {
+      errorMsg.value = `Se guardaron los cambios, pero el audio no se pudo subir: ${reason}.`;
+    } else {
+      // Canto nuevo: se abre su edición para reintentar el audio sin duplicar el canto.
+      router.replace({
+        name: 'song-edit',
+        params: { id: song.slug },
+        query: { audioError: reason },
+      });
+    }
+    saving.value = false;
+    uploading.value = false;
+    return;
+  }
+  router.push({ name: 'home' });
 }
 
 async function remove() {
@@ -256,6 +306,15 @@ async function remove() {
         </div>
 
         <CategoryMultiSelect v-model="categories" :options="categoriesStore.categories" />
+
+        <SongMediaFields
+          v-model:youtube-url="youtubeUrl"
+          v-model:pending-file="pendingAudio"
+          v-model:remove-existing="removeAudio"
+          class="editor__media"
+          :existing-audio="existingAudio"
+          :disabled="saving"
+        />
       </div>
 
       <textarea
@@ -312,7 +371,15 @@ async function remove() {
       <span class="editor__spacer" />
       <BaseButton variant="ghost" :disabled="saving" @click="router.back()">Cancelar</BaseButton>
       <BaseButton variant="primary" :disabled="!canSave" @click="save">
-        {{ saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear canto' }}
+        {{
+          saving
+            ? uploading
+              ? 'Subiendo audio…'
+              : 'Guardando…'
+            : isEdit
+              ? 'Guardar cambios'
+              : 'Crear canto'
+        }}
       </BaseButton>
     </footer>
   </section>
@@ -447,6 +514,9 @@ async function remove() {
   flex: 1;
 }
 
+.editor__media {
+  grid-column: 1 / -1;
+}
 .editor__fields {
   display: flex;
   flex-direction: column;

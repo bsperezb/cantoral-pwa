@@ -82,6 +82,8 @@ export const useSongsStore = defineStore('songs', () => {
           sourceFormat: song.sourceFormat,
           createdByName: song.createdByName ?? null,
           createdAt: song.createdAt ?? null,
+          youtubeId: song.youtubeId ?? null,
+          audio: song.audio ?? null, // { url, bytes, seconds } | null
           categories: (song.categories ?? []).map((c) => ({ name: c.name, slug: c.slug })),
         },
       });

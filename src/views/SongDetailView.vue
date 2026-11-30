@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { api } from '../services/apiClient.js';
+import { api, apiUrl } from '../services/apiClient.js';
+import { youtubeWatchUrl } from '../services/youtube.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import { usePreferencesStore } from '../stores/preferences.store.js';
 import { useAuthStore } from '../stores/auth.store.js';
@@ -88,6 +89,14 @@ onMounted(async () => {
 
 watch(() => props.id, load);
 
+// --- Referencia: enlace de YouTube y audio (arriba del canto, solo si existen) ---
+const youtubeHref = computed(() =>
+  record.value?.extra?.youtubeId ? youtubeWatchUrl(record.value.extra.youtubeId) : ''
+);
+const audioSrc = computed(() =>
+  record.value?.extra?.audio?.url ? apiUrl(record.value.extra.audio.url) : ''
+);
+
 // --- Autoría (visible para todos) e historial de ediciones (solo songs:audit) ---
 const createdBy = computed(() => record.value?.extra?.createdByName || 'Administrador');
 const createdAt = computed(() => record.value?.extra?.createdAt ?? null);
@@ -154,6 +163,27 @@ watch([record, canAudit], loadHistory);
     <p v-else-if="error" class="song-detail__status song-detail__status--error">{{ error }}</p>
 
     <template v-else-if="record">
+      <div v-if="youtubeHref || audioSrc" class="song-detail__reference">
+        <a
+          v-if="youtubeHref"
+          :href="youtubeHref"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="song-detail__yt"
+        >
+          <BaseIcon name="play" :size="16" />
+          Escuchar en YouTube
+        </a>
+        <audio
+          v-if="audioSrc"
+          :src="audioSrc"
+          class="song-detail__audio"
+          controls
+          preload="none"
+          aria-label="Audio de referencia del canto"
+        />
+      </div>
+
       <div class="song-detail__toolbar">
         <TransposeControl
           :semitones="semitones"
@@ -266,5 +296,37 @@ watch([record, canAudit], loadHistory);
 }
 .song-detail__none {
   margin: var(--space-2) 0 0;
+}
+
+.song-detail__reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.song-detail__yt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+.song-detail__yt:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.song-detail__audio {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 40px;
 }
 </style>
