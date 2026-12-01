@@ -86,9 +86,21 @@ const routes = [
   },
 ];
 
+/**
+ * Scroll al navegar: atrás/adelante vuelve a donde estabas; una pantalla nueva empieza arriba; un cambio solo
+ * de query en la misma ruta (p. ej. `?moment=` al pasar de momento en la presentación) no mueve la página.
+ * Sin esto el router no gestiona el scroll y una pantalla nueva podía abrirse a media altura.
+ */
+export function scrollBehavior(to, from, saved) {
+  if (saved) return saved;
+  if (to.path === from.path) return false;
+  return { top: 0 };
+}
+
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+  scrollBehavior,
 });
 
 // Guard de acceso: bloquea rutas que declaran `requiresPermission` (RBAC) o `requiresAuth` (solo sesión).

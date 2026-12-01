@@ -54,6 +54,33 @@ describe('songs.store', () => {
     ]);
   });
 
+  it('la primera carga muestra "cargando"; refrescar con el catálogo ya cargado NO (así la lista conserva su scroll)', async () => {
+    let release;
+    api.get.mockImplementation(
+      () =>
+        new Promise((r) => {
+          release = () => r({ songs: [song(1)], total: 1, page: 1, pages: 1 });
+        })
+    );
+    const store = useSongsStore();
+
+    const first = store.loadManifest();
+    expect(store.loadingManifest).toBe(true); // nada que mostrar todavía
+    await Promise.resolve();
+    release();
+    await first;
+    expect(store.loadingManifest).toBe(false);
+    expect(store.manifest).toHaveLength(1);
+
+    const refresh = store.loadManifest();
+    expect(store.loadingManifest).toBe(false); // sigue viéndose la lista mientras se actualiza
+    expect(store.manifest).toHaveLength(1);
+    await Promise.resolve();
+    release();
+    await refresh;
+    expect(store.loadingManifest).toBe(false);
+  });
+
   it('deleteSong usa el id numérico del catálogo cargado', async () => {
     api.get.mockResolvedValue({ songs: [song(7)], total: 1, page: 1, pages: 1 });
     const store = useSongsStore();

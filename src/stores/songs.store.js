@@ -44,7 +44,9 @@ export const useSongsStore = defineStore('songs', () => {
   const error = ref(null);
 
   async function loadManifest() {
-    loadingManifest.value = true;
+    // Con el catálogo ya cargado se refresca en segundo plano SIN el estado "cargando": si la lista se reemplazara
+    // por "Cargando cantos…" la página se encogería y al volver de un canto se perdería la posición del scroll.
+    loadingManifest.value = manifest.value.length === 0;
     error.value = null;
     try {
       const mapped = (await fetchAllSongs()).map(mapSummary);

@@ -10,6 +10,7 @@ import { useLogout } from './composables/useLogout.js';
 import BaseIcon from './components/atoms/BaseIcon.vue';
 import AppDrawer from './components/molecules/AppDrawer.vue';
 import LoginModal from './components/organisms/LoginModal.vue';
+import SkipLink from './components/atoms/SkipLink.vue';
 
 const { initAutoDownloadOnInstall } = useOfflineManager();
 const { installable, promptInstall, dismiss: dismissInstall } = useInstallPrompt();
@@ -47,7 +48,7 @@ onMounted(() => {
 
 <template>
   <div class="app-shell" :class="{ 'app-shell--drawer-open': drawerOpen }">
-    <a href="#main-content" class="skip-link">Saltar al contenido</a>
+    <SkipLink target="main-content" />
 
     <header class="app-shell__header">
       <button
@@ -136,21 +137,6 @@ onMounted(() => {
   grid-template-rows: var(--header-height) 1fr;
   grid-template-columns: minmax(0, 1fr);
 }
-.skip-link {
-  position: absolute;
-  top: -40px;
-  left: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
-  border-radius: var(--radius-md);
-  z-index: 100;
-  transition: top var(--transition-fast);
-}
-.skip-link:focus {
-  top: var(--space-2);
-}
-
 /* ---------- Header ---------- */
 .app-shell__header {
   grid-column: 1 / -1;
@@ -260,10 +246,15 @@ onMounted(() => {
 
 /* ---------- Main ---------- */
 .app-shell__main {
+  /* Destino del "Saltar al contenido": al enfocarlo no debe quedar tapado por la cabecera fija. */
+  scroll-margin-top: var(--header-height);
   padding: var(--space-4);
   max-width: var(--content-max-width);
   width: 100%;
   margin-inline: auto;
+}
+.app-shell__main:focus {
+  outline: none; /* solo se enfoca por código (tabindex -1): no es un control */
 }
 .app-shell__loading {
   padding: var(--space-6);
