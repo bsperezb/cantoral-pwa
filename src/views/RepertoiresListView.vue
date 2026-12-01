@@ -69,7 +69,11 @@ async function confirmCreate() {
 }
 
 async function removeRepertoire(rep) {
-  const ok = window.confirm(`¿Eliminar "${rep.name}"?`);
+  const shared =
+    rep.sharedTeams > 0
+      ? ` Se quitará también de ${rep.sharedTeams} ${rep.sharedTeams === 1 ? 'equipo' : 'equipos'} y dejarán de verlo.`
+      : '';
+  const ok = window.confirm(`¿Eliminar "${rep.name}"?${shared}`);
   if (ok) await store.remove(rep.id);
 }
 function edit(rep) {

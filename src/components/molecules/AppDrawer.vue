@@ -21,6 +21,14 @@ const items = computed(() => {
     },
     { name: 'offline-manager', label: 'Descargas', icon: 'download', match: ['offline-manager'] },
   ];
+  if (auth.isAuthenticated) {
+    list.push({
+      name: 'teams',
+      label: 'Equipos de música',
+      icon: 'users',
+      match: ['teams', 'team-detail'],
+    });
+  }
   if (auth.can('songs:create')) {
     list.push({
       name: 'song-new',

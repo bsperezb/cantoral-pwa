@@ -53,6 +53,11 @@ const dateLabel = computed(() => {
         <BaseIcon name="music" :size="14" />
         {{ totalSongs }} cantos
       </span>
+      <span v-if="repertoire.sharedTeams > 0" class="rep-card__stat">
+        <BaseIcon name="users" :size="14" />
+        Compartido en {{ repertoire.sharedTeams }}
+        {{ repertoire.sharedTeams === 1 ? 'equipo' : 'equipos' }}
+      </span>
       <SeasonChip :season="repertoire.liturgicalSeason" />
     </div>
 

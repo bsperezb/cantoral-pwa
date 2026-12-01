@@ -128,3 +128,34 @@ describe('SeasonChip', () => {
     }
   );
 });
+
+describe('texto de acciones destructivas (--color-danger-ink)', () => {
+  const pct = Number(
+    css.match(/--color-danger-ink:\s*color-mix\(in srgb,\s*var\(--color-danger\)\s*(\d+)%/)[1]
+  );
+  const mix = (a, b, p) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) => {
+        const v =
+          parseInt(a.slice(i, i + 2), 16) * (p / 100) +
+          parseInt(b.slice(i, i + 2), 16) * (1 - p / 100);
+        return Math.round(v).toString(16).padStart(2, '0');
+      })
+      .join('');
+
+  it.each(Object.entries(THEMES))(
+    'en el tema %s llega a 4,5:1 (el rojo puro no, en oscuro)',
+    (_n, t) => {
+      const ink = mix(THEMES.claro['color-danger'], t['color-text'], pct);
+      expect(contrast(ink, t['color-surface'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ink, t['color-bg'])).toBeGreaterThanOrEqual(4.5);
+    }
+  );
+
+  it('el rojo puro SÍ falla sobre la superficie oscura (por eso existe la tinta)', () => {
+    expect(contrast(THEMES.claro['color-danger'], THEMES.oscuro['color-surface'])).toBeLessThan(
+      4.5
+    );
+  });
+});

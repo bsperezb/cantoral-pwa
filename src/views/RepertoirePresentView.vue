@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useRepertoiresStore } from '../stores/repertoires.store.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import BaseIcon from '../components/atoms/BaseIcon.vue';
+import { ensureRepertoire, backRoute, teamQuery } from '../composables/useRepertoireLoader.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -15,10 +16,10 @@ const rep = computed(() => store.getById(id.value));
 const stepIndex = ref(0);
 
 onMounted(async () => {
-  if (!store.loaded) await store.load();
+  await ensureRepertoire(store, id.value);
   if (!songsStore.manifest.length) await songsStore.loadManifest();
   if (!rep.value) {
-    router.replace({ name: 'repertoires' });
+    router.replace(backRoute(route));
     return;
   }
   const fromQuery = Number(route.query.moment);
@@ -55,11 +56,11 @@ function openSong(songId) {
   router.push({
     name: 'song-detail',
     params: { id: songId },
-    query: { rep: id.value, moment: String(stepIndex.value) },
+    query: { rep: id.value, moment: String(stepIndex.value), ...teamQuery(route) },
   });
 }
 function exit() {
-  router.push({ name: 'repertoires' });
+  router.push(backRoute(route));
 }
 </script>
 
@@ -121,9 +122,12 @@ function exit() {
     <div v-else class="present__moment present__moment--empty">
       <p>Este repertorio no tiene momentos.</p>
       <button
+        v-if="rep.access !== 'viewer'"
         type="button"
         class="present__edit-btn"
-        @click="router.push({ name: 'repertoire-edit', params: { id: rep.id } })"
+        @click="
+          router.push({ name: 'repertoire-edit', params: { id: rep.id }, query: teamQuery(route) })
+        "
       >
         Editar repertorio
       </button>

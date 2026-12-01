@@ -11,6 +11,8 @@ const MSG_CONFLICT = 'Otra persona modificó este repertorio; se cargó la versi
 const MSG_FAILED = 'No se pudo guardar.';
 const MSG_RESTORED = 'Se restauró la última versión guardada.';
 const MSG_LOAD = 'No se pudieron cargar tus repertorios. Revisa tu conexión.';
+const MSG_READONLY = 'Solo tienes permiso de lectura en este repertorio.';
+const MSG_NOT_OWNER = 'Solo su dueño puede eliminar este repertorio.';
 const DISMISS_KEY = 'cantoral.importDismissed';
 
 const now = () => Date.now();
@@ -48,7 +50,8 @@ function sanitizeLocal(l, publishedSlugs) {
 export const useRepertoiresStore = defineStore('repertoires', () => {
   const auth = useAuthStore();
 
-  const items = ref([]);
+  const items = ref([]); // los PROPIOS (los de "Mis repertorios")
+  const shared = ref([]); // ajenos abiertos desde un equipo (access editor|viewer); nunca en `sorted`
   const loaded = ref(false);
   const offline = ref(false); // true = lo que se ve viene de la copia local y no se puede editar
   const loadError = ref('');
@@ -67,8 +70,9 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   const sorted = computed(() => [...items.value].sort((a, b) => b.updatedAt - a.updatedAt));
 
   function getById(id) {
-    return items.value.find((r) => r.id === id);
+    return items.value.find((r) => r.id === id) ?? shared.value.find((r) => r.id === id);
   }
+  const isShared = (id) => shared.value.some((r) => r.id === id);
   const touch = (rep) => {
     rep.updatedAt = now();
   };
@@ -78,7 +82,13 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
 
   function replaceItem(rep) {
     const i = items.value.findIndex((r) => r.id === rep.id);
-    if (i >= 0) items.value[i] = rep;
+    if (i >= 0) {
+      items.value[i] = rep;
+      return;
+    }
+    const j = shared.value.findIndex((r) => r.id === rep.id);
+    if (j >= 0) shared.value[j] = rep;
+    else if (rep.access && rep.access !== 'owner') shared.value.push(rep);
     else items.value.push(rep);
   }
 
@@ -144,6 +154,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
       // Primera resolución de la sesión al abrir la app: `load()` ya la espera, no hay nada que recargar.
       if (!loaded.value && prev == null) return;
       items.value = [];
+      shared.value = [];
       loaded.value = false;
       saves.clear();
       saveError.value = '';
@@ -160,10 +171,18 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
 
   // ---- Guardado ----
 
-  /** Antes de TOCAR nada: sin conexión, una cuenta es de solo lectura. */
-  function guardWrite() {
+  /**
+   * Antes de TOCAR nada: sin conexión, una cuenta es de solo lectura; un repertorio ajeno con acceso de
+   * lectura también, y solo su dueño puede borrarlo (`ownerOnly`).
+   */
+  function guardWrite(id, { ownerOnly = false } = {}) {
     if (inAccount.value && (offline.value || remote.isOffline())) {
       saveError.value = remote.OFFLINE_MESSAGE;
+      return false;
+    }
+    const access = id ? getById(id)?.access : null;
+    if (access === 'viewer' || (ownerOnly && access && access !== 'owner')) {
+      saveError.value = access === 'viewer' ? MSG_READONLY : MSG_NOT_OWNER;
       return false;
     }
     saveError.value = '';
@@ -182,15 +201,19 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   /** Un guardado falló: se vuelve al último estado CONFIRMADO por el servidor y se avisa. */
-  async function recover(err) {
+  async function recover(err, id) {
     if (err instanceof ApiError && err.status === 409 && err.details?.current) {
-      replaceItem(remote.fromApi(err.details.current));
+      const current = remote.fromApi(err.details.current);
+      current.sharedTeams = getById(current.id)?.sharedTeams ?? 0; // la respuesta del PUT no lo trae
+      replaceItem(current);
       cacheNow();
+      if (isShared(current.id) && auth.user) remote.cacheShared(auth.user.id, plain(current));
       saveError.value = MSG_CONFLICT;
       return;
     }
     if (remote.isNetworkError(err)) offline.value = true;
-    await reloadSilently();
+    if (id && isShared(id)) await fetchOne(id, { refresh: true, force: true });
+    else await reloadSilently();
     const base = messageFor(err);
     saveError.value = base === remote.OFFLINE_MESSAGE ? base : `${base} ${MSG_RESTORED}`;
   }
@@ -216,9 +239,10 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
         rep.version = saved.version;
         rep.updatedAt = saved.updatedAt;
         cacheNow();
+        if (isShared(id) && auth.user) remote.cacheShared(auth.user.id, plain(rep));
         return true;
       } catch (err) {
-        await recover(err);
+        await recover(err, id);
         return false;
       }
     };
@@ -272,7 +296,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function update(id, patch) {
-    if (!guardWrite()) return null;
+    if (!guardWrite(id)) return null;
     const rep = getById(id);
     if (!rep) return null;
     Object.assign(rep, patch);
@@ -282,7 +306,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function remove(id) {
-    if (!guardWrite()) return;
+    if (!guardWrite(id, { ownerOnly: true })) return;
     const before = items.value;
     items.value = items.value.filter((r) => r.id !== id);
     if (!inAccount.value) {
@@ -303,7 +327,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function addMoment(repId, title = 'Momento') {
-    if (!guardWrite()) return null;
+    if (!guardWrite(repId)) return null;
     const rep = getById(repId);
     if (!rep) return null;
     const moment = buildMoment(title);
@@ -314,7 +338,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function updateMoment(repId, momentId, patch) {
-    if (!guardWrite()) return null;
+    if (!guardWrite(repId)) return null;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return null;
@@ -325,7 +349,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function removeMoment(repId, momentId) {
-    if (!guardWrite()) return;
+    if (!guardWrite(repId)) return;
     const rep = getById(repId);
     if (!rep) return;
     rep.moments = rep.moments.filter((m) => m.id !== momentId);
@@ -334,7 +358,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function moveMoment(repId, momentId, direction) {
-    if (!guardWrite()) return;
+    if (!guardWrite(repId)) return;
     const rep = getById(repId);
     if (!rep) return;
     const i = rep.moments.findIndex((m) => m.id === momentId);
@@ -346,7 +370,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function addSongToMoment(repId, momentId, songId) {
-    if (!guardWrite()) return;
+    if (!guardWrite(repId)) return;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return;
@@ -357,7 +381,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function removeSongFromMoment(repId, momentId, songId) {
-    if (!guardWrite()) return;
+    if (!guardWrite(repId)) return;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return;
@@ -367,7 +391,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
   }
 
   async function moveSongInMoment(repId, momentId, songId, direction) {
-    if (!guardWrite()) return;
+    if (!guardWrite(repId)) return;
     const rep = getById(repId);
     const moment = rep?.moments.find((m) => m.id === momentId);
     if (!moment) return;
@@ -377,6 +401,37 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
     [moment.songIds[i], moment.songIds[j]] = [moment.songIds[j], moment.songIds[i]];
     touch(rep);
     await persist(rep);
+  }
+
+  /**
+   * Trae UN repertorio de la cuenta, propio o compartido por un equipo (para abrirlo desde un enlace o desde
+   * `/equipos`). Si ya está cargado lo devuelve tal cual; con `refresh` lo vuelve a pedir (para ver lo último
+   * que guardó otra persona), salvo que haya un guardado propio en curso (`force` lo ignora). Sin acceso o
+   * sin red ni copia devuelve null.
+   */
+  async function fetchOne(id, { refresh = false, force = false } = {}) {
+    await auth.ensureLoaded();
+    const have = getById(id);
+    if (have && (!refresh || (saves.has(id) && !force))) return have;
+    if (!auth.isAuthenticated) return have ?? null;
+    try {
+      const res = await remote.loadOne(auth.user.id, id);
+      if (have?.access === 'owner' || (!have && res.rep.access === 'owner')) {
+        res.rep.sharedTeams = have?.sharedTeams ?? 0;
+      }
+      replaceItem(res.rep);
+      return getById(id);
+    } catch {
+      return have ?? null;
+    }
+  }
+
+  /** Refleja en lo cargado un cambio hecho por el servidor (p. ej. el tiempo litúrgico al vincular a un equipo). */
+  function applyServerChange(id, patch) {
+    const rep = getById(id);
+    if (!rep) return;
+    Object.assign(rep, patch);
+    cacheNow();
   }
 
   // ---- Importar los repertorios de este dispositivo a la cuenta ----
@@ -422,6 +477,7 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
 
   return {
     items,
+    shared,
     sorted,
     loaded,
     offline,
@@ -434,6 +490,8 @@ export const useRepertoiresStore = defineStore('repertoires', () => {
     importing,
     load,
     getById,
+    fetchOne,
+    applyServerChange,
     create,
     update,
     remove,

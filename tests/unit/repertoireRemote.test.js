@@ -272,3 +272,53 @@ describe('copia sin conexión', () => {
     await expect(remote.cacheItems('7', [ui()])).resolves.toBeUndefined();
   });
 });
+
+describe('loadOne (repertorio propio o compartido)', () => {
+  it('trae uno ajeno y guarda su copia por usuario para presentarlo sin señal', async () => {
+    api.get.mockResolvedValue({ repertoire: dto({ id: 'r9', ownerId: '9', access: 'viewer' }) });
+
+    const res = await remote.loadOne('7', 'r9');
+
+    expect(res).toMatchObject({ offline: false, rep: { id: 'r9', access: 'viewer' } });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(Object.keys(idb.store.get('cachedSharedRepertoires:7'))).toEqual(['r9']);
+  });
+
+  it('uno propio no se guarda en la copia de los ajenos', async () => {
+    api.get.mockResolvedValue({ repertoire: dto() });
+    await remote.loadOne('7', 'r1');
+    await Promise.resolve();
+    expect(idb.store.has('cachedSharedRepertoires:7')).toBe(false);
+  });
+
+  it('sin red sirve la copia con offline:true; sin copia relanza', async () => {
+    api.get.mockResolvedValueOnce({ repertoire: dto({ id: 'r9', ownerId: '9', access: 'editor' }) });
+    await remote.loadOne('7', 'r9');
+    await new Promise((r) => setTimeout(r, 0));
+
+    api.get.mockRejectedValue(new TypeError('Failed to fetch'));
+    const res = await remote.loadOne('7', 'r9');
+    expect(res.offline).toBe(true);
+    expect(res.rep.id).toBe('r9');
+    await expect(remote.loadOne('7', 'otro')).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('un 404 del servidor no se disfraza de sin conexión', async () => {
+    api.get.mockRejectedValue(new ApiError('Repertorio no encontrado', 404));
+    await expect(remote.loadOne('7', 'r9')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('clearCache borra también la copia de los ajenos', async () => {
+    api.get.mockResolvedValue({ repertoire: dto({ id: 'r9', ownerId: '9', access: 'viewer' }) });
+    await remote.loadOne('7', 'r9');
+    await new Promise((r) => setTimeout(r, 0));
+    await remote.clearCache('7');
+    expect(idb.store.has('cachedSharedRepertoires:7')).toBe(false);
+  });
+
+  it('fromApi conserva en cuántos equipos está (sharedTeams)', () => {
+    expect(remote.fromApi(dto({ sharedTeams: 2 })).sharedTeams).toBe(2);
+    expect(remote.fromApi(dto()).sharedTeams).toBe(0);
+  });
+});

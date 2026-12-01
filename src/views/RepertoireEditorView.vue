@@ -5,6 +5,7 @@ import { useRepertoiresStore } from '../stores/repertoires.store.js';
 import { useSongsStore } from '../stores/songs.store.js';
 import { useCategoriesStore } from '../stores/categories.store.js';
 import { TEMPLATES } from '../services/repertoireTemplates.js';
+import { ensureRepertoire, backRoute, teamQuery } from '../composables/useRepertoireLoader.js';
 import { LITURGICAL_SEASONS } from '../services/liturgicalSeasons.js';
 import MomentBlock from '../components/organisms/MomentBlock.vue';
 import SongPickerSheet from '../components/molecules/SongPickerSheet.vue';
@@ -27,11 +28,19 @@ const pickerOpen = ref(false);
 const pickerMomentId = ref(null);
 
 onMounted(async () => {
-  if (!store.loaded) await store.load();
+  await ensureRepertoire(store, id.value);
   if (!songsStore.manifest.length) await songsStore.loadManifest();
   // Las categorías alimentan el filtro del buscador de cantos; sin red usa su caché de IndexedDB.
   if (!categoriesStore.categories.length) categoriesStore.load();
-  if (!rep.value) router.replace({ name: 'repertoires' });
+  if (!rep.value) router.replace(backRoute(route));
+  // Con permiso de lectura no se edita: se pasa directo a presentar.
+  else if (rep.value.access === 'viewer') {
+    router.replace({
+      name: 'repertoire-present',
+      params: { id: id.value },
+      query: teamQuery(route),
+    });
+  }
 });
 
 const template = computed(() =>
@@ -103,7 +112,7 @@ const totalSongs = computed(
         type="button"
         class="editor__icon-btn"
         aria-label="Volver"
-        @click="router.push({ name: 'repertoires' })"
+        @click="router.push(backRoute(route))"
       >
         <BaseIcon name="chevron-left" :size="22" />
       </button>
@@ -142,7 +151,13 @@ const totalSongs = computed(
       <button
         type="button"
         class="editor__present"
-        @click="router.push({ name: 'repertoire-present', params: { id: rep.id } })"
+        @click="
+          router.push({
+            name: 'repertoire-present',
+            params: { id: rep.id },
+            query: teamQuery(route),
+          })
+        "
       >
         <BaseIcon name="play" :size="14" />
         Presentar

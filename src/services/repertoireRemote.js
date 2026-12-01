@@ -13,6 +13,8 @@ import { useIndexedDB, STORES } from '../composables/useIndexedDB.js';
 
 const db = useIndexedDB();
 const cacheKey = (userId) => `cachedRepertoires:${userId}`;
+// Repertorios AJENOS (de un equipo) que se abrieron: un solo objeto id → repertorio, para presentarlos sin señal.
+const sharedKey = (userId) => `cachedSharedRepertoires:${userId}`;
 
 export const OFFLINE_MESSAGE =
   'Sin conexión: para editar repertorios de tu cuenta necesitas internet.';
@@ -40,6 +42,7 @@ export function fromApi(dto) {
     version: dto.version,
     ownerId: dto.ownerId,
     access: dto.access ?? 'owner',
+    sharedTeams: dto.sharedTeams ?? 0, // en cuántos equipos está (solo viene en el listado propio)
     moments: dto.moments.map((m) => ({ id: m.id, title: m.title, songIds: [...m.songIds] })),
     createdAt: Date.parse(dto.createdAt),
     updatedAt: Date.parse(dto.updatedAt),
@@ -67,7 +70,21 @@ export function cacheItems(userId, items) {
 }
 
 export function clearCache(userId) {
-  return db.delete(STORES.preferences, cacheKey(userId)).catch(() => {});
+  return Promise.all([
+    db.delete(STORES.preferences, cacheKey(userId)).catch(() => {}),
+    db.delete(STORES.preferences, sharedKey(userId)).catch(() => {}),
+  ]);
+}
+
+/** Guarda la copia de UN repertorio ajeno (se fusiona con las demás). */
+export async function cacheShared(userId, rep) {
+  try {
+    const all = (await db.get(STORES.preferences, sharedKey(userId))) ?? {};
+    all[rep.id] = rep;
+    await db.put(STORES.preferences, JSON.parse(JSON.stringify(all)), sharedKey(userId));
+  } catch {
+    /* solo es una ayuda sin conexión */
+  }
 }
 
 async function readCache(userId) {
@@ -94,6 +111,28 @@ export async function loadAll(userId) {
     if (!isNetworkError(err)) throw err;
     const cached = await readCache(userId);
     if (cached) return { items: cached, offline: true };
+    throw err;
+  }
+}
+
+/**
+ * Un repertorio por id (el propio o uno compartido por un equipo). Sin red devuelve la copia guardada de uno
+ * ajeno con `offline: true`. Un 404 (sin acceso o inexistente) llega como `ApiError`.
+ */
+export async function loadOne(userId, id) {
+  try {
+    const { repertoire } = await api.get(`/repertoires/${id}`);
+    const rep = fromApi(repertoire);
+    if (rep.access !== 'owner') cacheShared(userId, rep);
+    return { rep, offline: false };
+  } catch (err) {
+    if (!isNetworkError(err)) throw err;
+    try {
+      const cached = (await db.get(STORES.preferences, sharedKey(userId)))?.[id];
+      if (cached) return { rep: cached, offline: true };
+    } catch {
+      /* sin copia */
+    }
     throw err;
   }
 }

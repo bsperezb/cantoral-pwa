@@ -71,6 +71,19 @@ const routes = [
     component: () => import('../views/RepertoirePresentView.vue'),
     props: true,
   },
+  {
+    path: '/equipos',
+    name: 'teams',
+    component: () => import('../views/TeamsListView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    path: '/equipos/:id',
+    name: 'team-detail',
+    component: () => import('../views/TeamDetailView.vue'),
+    props: true,
+    meta: { requiresAuth: true },
+  },
 ];
 
 export const router = createRouter({
@@ -78,15 +91,15 @@ export const router = createRouter({
   routes,
 });
 
-// Guard de permisos: sólo bloquea rutas que declaran `requiresPermission`.
+// Guard de acceso: bloquea rutas que declaran `requiresPermission` (RBAC) o `requiresAuth` (solo sesión).
 // Las rutas públicas renderizan al instante (la sesión se resuelve en segundo
 // plano vía App.vue). El backend revalida siempre cada acción protegida.
 router.beforeEach(async (to) => {
-  if (!to.meta?.requiresPermission) return true;
+  const { requiresPermission, requiresAuth } = to.meta ?? {};
+  if (!requiresPermission && !requiresAuth) return true;
   const auth = useAuthStore();
   await auth.ensureLoaded(); // resuelve la sesión una sola vez (compartida con App.vue)
-  if (!auth.can(to.meta.requiresPermission)) {
-    return { name: 'home' };
-  }
+  if (requiresAuth && !auth.isAuthenticated) return { name: 'home' };
+  if (requiresPermission && !auth.can(requiresPermission)) return { name: 'home' };
   return true;
 });

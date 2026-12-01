@@ -13,6 +13,8 @@
   --color-primary-contrast: #ffffff;
   --color-accent: #0ea5a7;
   --color-danger: #dc2626;
+  /* Texto de acciones destructivas: el rojo puro no llega a 4,5:1 sobre el fondo oscuro. */
+  --color-danger-ink: color-mix(in srgb, var(--color-danger) 70%, var(--color-text));
   --color-success: #16a34a;
   --color-chord: #4338ca;
 

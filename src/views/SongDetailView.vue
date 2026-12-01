@@ -43,7 +43,10 @@ const backTarget = computed(() => {
     return {
       name: 'repertoire-present',
       params: { id: rep },
-      query: route.query.moment != null ? { moment: route.query.moment } : undefined,
+      query: {
+        ...(route.query.moment != null ? { moment: route.query.moment } : {}),
+        ...(route.query.team ? { team: route.query.team } : {}),
+      },
     };
   }
   if (route.query.cat) return { name: 'category-songs', params: { slug: route.query.cat } };
